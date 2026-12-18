@@ -328,7 +328,6 @@ let lastReactionTsLocal = 0;
 let hostOfflineTimer = null;
 let hostTransferLock = false;
 let roomReady = false;
-let leaving = false;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -372,6 +371,18 @@ function spawnBgReaction(emoji){
   setTimeout(() => el.remove(), 2100);
 }
 
+/* 只保留有 nick 的有效玩家 */
+function validPlayers(obj){
+  const out = {};
+  if (!obj || typeof obj !== "object") return out;
+  Object.entries(obj).forEach(([token, p]) => {
+    if (p && typeof p === "object" && typeof p.nick === "string" && p.nick.trim()){
+      out[token] = p;
+    }
+  });
+  return out;
+}
+
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
 $("joinBtn").onclick = () => {
   const code = $("codeInput").value.trim();
@@ -395,22 +406,43 @@ $("nickConfirm").onclick = async () => {
     }
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
-      state:"LOBBY", hostToken:myToken, winner:null, reaction:{emoji:"", ts:0}, createdAt:Date.now()
+      state:"LOBBY", hostToken:myToken, winner:null,
+      reaction:{emoji:"", ts:0},
+      players: { [myToken]: { nick: myNick, online: true } },
+      createdAt:Date.now()
     });
   } else {
     roomCode = $("codeInput").value.trim();
     const snap = await get(ref(db, "rooms/"+roomCode));
     if (!snap.exists()) return alert("房間不存在");
-    const pSnap = await get(ref(db, "rooms/"+roomCode+"/players"));
-    const count = pSnap.exists() ? Object.keys(pSnap.val()).length : 0;
-    if (count === 0) return alert("房間已無玩家，請重新開房");
-    if (count >= 10) return alert("房間已滿（最多 10 人）");
+
+    const roomData = snap.val() || {};
+    const existingPlayers = validPlayers(roomData.players);
+
+    // 若房間已無人，重置為全新房間
+    if (Object.keys(existingPlayers).length === 0){
+      await set(ref(db, "rooms/"+roomCode), {
+        state:"LOBBY", hostToken:myToken, winner:null,
+        reaction:{emoji:"", ts:0},
+        players: { [myToken]: { nick: myNick, online: true } },
+        createdAt:Date.now()
+      });
+    } else {
+      // 滿 10 人檢查
+      if (Object.keys(existingPlayers).length >= 10) return alert("房間已滿（最多 10 人）");
+      // 若 hostToken 指向不存在者，先修正成自己
+      const oldHost = roomData.hostToken;
+      const hostExists = oldHost && existingPlayers[oldHost];
+      await update(ref(db, "rooms/"+roomCode), {
+        ...(hostExists ? {} : { hostToken: myToken })
+      });
+      await set(ref(db, "rooms/"+roomCode+"/players/"+myToken), { nick: myNick, online: true });
+    }
   }
   enterRoom();
 };
 
 function enterRoom(){
-  leaving = false;
   $("home").classList.add("hidden");
   $("room").classList.remove("hidden");
   $("roomCode").textContent = roomCode;
@@ -420,35 +452,25 @@ function enterRoom(){
 
   const meRef = ref(db, "rooms/"+roomCode+"/players/"+myToken);
   set(meRef, { nick: myNick, online: true });
-  onDisconnect(meRef).remove();
+  onDisconnect(meRef).update({ online: false });
 
   onValue(meRef, snap => {
-    if (!snap.exists() && !leaving){
+    if (!snap.exists()){
       alert("你已被主持人移出房間");
       location.href = location.pathname;
     }
   });
 
   onValue(playersRef, snap => {
-    players = snap.val() || {};
-    const cleaned = {};
-    Object.entries(players).forEach(([t, p]) => {
-      if (p && typeof p === "object" && p.nick) cleaned[t] = p;
-    });
-    players = cleaned;
-
+    players = validPlayers(snap.val());
     renderPlayers();
     render();
-    handleEmptyRoom();
     scheduleHostOfflineCheck();
   });
 
   onValue(roomRef, snap => {
     const data = snap.val();
-    if (!data){
-      if (!leaving) location.href = location.pathname;
-      return;
-    }
+    if (!data) return;
     roomReady = true;
     currentState = data.state || "LOBBY";
     hostToken = data.hostToken || null;
@@ -467,27 +489,22 @@ function enterRoom(){
   });
 }
 
-async function handleEmptyRoom(){
-  if (leaving) return;
-  const count = Object.keys(players).length;
-  if (count === 0){
-    try { await remove(ref(db, "rooms/"+roomCode)); } catch(e){}
-    location.href = location.pathname;
-  }
-}
-
 function scheduleHostOfflineCheck(){
   clearTimeout(hostOfflineTimer);
-  hostOfflineTimer = setTimeout(() => checkHostOffline(), 5000);
+  hostOfflineTimer = setTimeout(() => {
+    checkHostOffline();
+  }, 5000);
 }
 
 async function checkHostOffline(){
-  if (!roomReady || !hostToken || hostTransferLock || leaving) return;
-  const hostExists = Object.prototype.hasOwnProperty.call(players, hostToken);
-  if (hostExists) return;
+  if (!roomReady || !hostToken || hostTransferLock) return;
+  const host = players[hostToken];
+  const hostMissing = !host;
+  const hostOffline = host && host.online === false;
+  if (!hostMissing && !hostOffline) return;
 
   const candidates = Object.entries(players)
-    .filter(([token, p]) => token !== hostToken && p && p.nick)
+    .filter(([token, p]) => token !== hostToken && p.online === true)
     .map(([token]) => token);
   if (candidates.length === 0) return;
 
@@ -507,10 +524,6 @@ async function checkHostOffline(){
   }
 }
 
-function escapeHtml(s){
-  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-}
-
 function renderPlayers(){
   const list = $("playerList");
   list.innerHTML = "";
@@ -525,13 +538,12 @@ function renderPlayers(){
     return rank(ta) - rank(tb);
   });
   entries.forEach(([token, p]) => {
-    if (!p || !p.nick) return;
     const row = document.createElement("div");
     row.className = "player-row";
     const isMe = token === myToken;
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
-      <span class="name">${escapeHtml(p.nick)}</span>
+      <span class="name">${p.nick}</span>
       ${isMe ? '<span class="me-tag">我</span>' : ""}
       ${token === hostToken ? '<span class="host-tag">主持人</span>' : ""}
       ${isHost && token !== myToken ? `<button class="gear" data-token="${token}">⚙️</button>` : ""}
@@ -589,37 +601,4 @@ function render(){
       b.dataset.state = "disabled"; b.textContent = "等待開始";
       $("statusText").textContent = currentState === "LOBBY" ? "等候主持人開始遊戲" : "等候主持人開放搶答";
     } else if (currentState === "ARMED"){
-      b.dataset.state = "armed"; b.textContent = "搶答！";
-      $("statusText").textContent = "快按！";
-    } else if (currentState === "LOCKED"){
-      if (winner && winner === myNick){
-        b.dataset.state = "success"; b.textContent = "你搶答成功！";
-        if (lastBuzzerState !== "success") spawnConfetti();
-      } else {
-        b.dataset.state = "locked"; b.textContent = "已被搶答";
-      }
-      $("statusText").textContent = `本題由 ${winner} 搶答成功`;
-    }
-  }
-  lastBuzzerState = $("buzzer").dataset.state;
-}
-
-$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
-$("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
-
-$("leaveBtn").onclick = async () => {
-  if (!confirm("確定離開房間？")) return;
-  leaving = true;
-  const candidates = Object.entries(players)
-    .filter(([token, p]) => token !== myToken && p && p.nick)
-    .map(([token]) => token);
-
-  if (candidates.length > 0){
-    const newHost = candidates[Math.floor(Math.random() * candidates.length)];
-    try {
-      await runTransaction(roomRef, (cur) => {
-        if (!cur) return cur;
-        if (cur.hostToken !== myToken) return;
-        return { ...cur, hostToken: newHost };
-      });
-   
+      b.dataset
