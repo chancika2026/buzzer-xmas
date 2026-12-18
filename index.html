@@ -203,6 +203,14 @@ input::placeholder{color:rgba(255,244,222,.5)}
 }
 #playerArea{margin-bottom:25px}
 
+/* 無主持人模式 */
+.no-host-box{
+  text-align:center;padding:20px;border-radius:18px;margin-bottom:16px;
+  background:rgba(255,244,222,.08);border:1px dashed rgba(247,201,72,.5);
+}
+.no-host-box p{margin:0 0 12px;font-size:15px;font-weight:700;color:var(--cream)}
+.no-host-box .btn{margin-top:0}
+
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .modal h3{margin:0 0 12px;font-size:18px}
@@ -234,6 +242,12 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 
   <div id="room" class="hidden">
+    <!-- 無主持人模式提示 -->
+    <div id="noHostBox" class="no-host-box hidden">
+      <p>房間暫無主持人，無法開始遊戲。</p>
+      <button class="btn secondary" id="becomeHostBtn">我要成為主持人</button>
+    </div>
+
     <div id="playerArea">
       <div class="buzzer-wrap" id="buzzerWrap">
         <button class="buzzer" id="buzzer" data-state="disabled">等待開始</button>
@@ -296,6 +310,14 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 已由 XXX 成為主持人 popup -->
+<div class="modal-back hidden" id="hostTakenModal">
+  <div class="modal">
+    <h3 id="hostTakenText">已由 XXX 成為主持人</h3>
+    <button class="btn ghost" id="closeHostTakenModal">關閉</button>
+  </div>
+</div>
+
 <div class="toast" id="toast">已複製連結</div>
 
 <script type="module">
@@ -319,15 +341,14 @@ const db = getDatabase(app);
 const $ = id => document.getElementById(id);
 let roomCode = null, myToken = null, myNick = null;
 let roomRef = null, playersRef = null;
-let currentState = "LOBBY", hostToken = null, winner = null;
+let currentState = "LOBBY", hostToken = null, hostOffline = false, winner = null;
 let players = {};
 let pendingAction = null;
 let selectedPlayerToken = null;
 let lastBuzzerState = null;
 let lastReactionTsLocal = 0;
-let hostOfflineTimer = null;
-let hostTransferLock = false;
-let roomReady = false;
+let lastHostTokenSeen = null;
+let hostTakenModalShownFor = null;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -383,6 +404,12 @@ function validPlayers(obj){
   return out;
 }
 
+function sortedOnlineEntries(){
+  return Object.entries(players)
+    .filter(([token, p]) => p.online === true)
+    .sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+}
+
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
 $("joinBtn").onclick = () => {
   const code = $("codeInput").value.trim();
@@ -396,6 +423,7 @@ $("nickConfirm").onclick = async () => {
   if (!myNick) return alert("請輸入暱稱");
   $("nickModal").classList.add("hidden");
   myToken = genToken();
+  const now = Date.now();
 
   if (pendingAction === "create"){
     let code;
@@ -406,10 +434,10 @@ $("nickConfirm").onclick = async () => {
     }
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
-      state:"LOBBY", hostToken:myToken, winner:null,
+      state:"LOBBY", hostToken:myToken, hostOffline:false, winner:null,
       reaction:{emoji:"", ts:0},
-      players: { [myToken]: { nick: myNick, online: true } },
-      createdAt:Date.now()
+      players: { [myToken]: { nick: myNick, online: true, joinedAt: now } },
+      createdAt: now
     });
   } else {
     roomCode = $("codeInput").value.trim();
@@ -419,24 +447,21 @@ $("nickConfirm").onclick = async () => {
     const roomData = snap.val() || {};
     const existingPlayers = validPlayers(roomData.players);
 
-    // 若房間已無人，重置為全新房間
     if (Object.keys(existingPlayers).length === 0){
+      // 空房重置
       await set(ref(db, "rooms/"+roomCode), {
-        state:"LOBBY", hostToken:myToken, winner:null,
+        state:"LOBBY", hostToken:myToken, hostOffline:false, winner:null,
         reaction:{emoji:"", ts:0},
-        players: { [myToken]: { nick: myNick, online: true } },
-        createdAt:Date.now()
+        players: { [myToken]: { nick: myNick, online: true, joinedAt: now } },
+        createdAt: now
       });
     } else {
-      // 滿 10 人檢查
       if (Object.keys(existingPlayers).length >= 10) return alert("房間已滿（最多 10 人）");
-      // 若 hostToken 指向不存在者，先修正成自己
-      const oldHost = roomData.hostToken;
-      const hostExists = oldHost && existingPlayers[oldHost];
-      await update(ref(db, "rooms/"+roomCode), {
-        ...(hostExists ? {} : { hostToken: myToken })
+      // 加入玩家
+      await set(ref(db, "rooms/"+roomCode+"/players/"+myToken), {
+        nick: myNick, online: true, joinedAt: now
       });
-      await set(ref(db, "rooms/"+roomCode+"/players/"+myToken), { nick: myNick, online: true });
+      // 如果 hostToken 指向不存在者，交給無主持人模式處理，不自動搶
     }
   }
   enterRoom();
@@ -451,8 +476,11 @@ function enterRoom(){
   playersRef = ref(db, "rooms/"+roomCode+"/players");
 
   const meRef = ref(db, "rooms/"+roomCode+"/players/"+myToken);
-  set(meRef, { nick: myNick, online: true });
+  set(meRef, { nick: myNick, online: true, joinedAt: players[myToken]?.joinedAt || Date.now() });
+
+  // 主持人斷線時標記 hostOffline
   onDisconnect(meRef).update({ online: false });
+  onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
 
   onValue(meRef, snap => {
     if (!snap.exists()){
@@ -465,16 +493,32 @@ function enterRoom(){
     players = validPlayers(snap.val());
     renderPlayers();
     render();
-    scheduleHostOfflineCheck();
   });
 
   onValue(roomRef, snap => {
     const data = snap.val();
     if (!data) return;
-    roomReady = true;
     currentState = data.state || "LOBBY";
     hostToken = data.hostToken || null;
+    hostOffline = data.hostOffline === true;
     winner = data.winner || null;
+
+    // 若我仍是 host 且之前被標成 offline，回來時清除
+    if (hostToken === myToken && hostOffline){
+      update(roomRef, { hostOffline: false });
+    }
+
+    // 偵測 hostToken 被別人接管
+    if (lastHostTokenSeen && hostToken && hostToken !== lastHostTokenSeen && hostToken !== myToken){
+      const newHostNick = players[hostToken]?.nick || "玩家";
+      if (hostTakenModalShownFor !== hostToken){
+        hostTakenModalShownFor = hostToken;
+        $("hostTakenText").textContent = `已由 ${newHostNick} 成為主持人`;
+        $("hostTakenModal").classList.remove("hidden");
+      }
+    }
+    lastHostTokenSeen = hostToken;
+
     renderPlayers();
     render();
 
@@ -487,41 +531,6 @@ function enterRoom(){
       }
     }
   });
-}
-
-function scheduleHostOfflineCheck(){
-  clearTimeout(hostOfflineTimer);
-  hostOfflineTimer = setTimeout(() => {
-    checkHostOffline();
-  }, 5000);
-}
-
-async function checkHostOffline(){
-  if (!roomReady || !hostToken || hostTransferLock) return;
-  const host = players[hostToken];
-  const hostMissing = !host;
-  const hostOffline = host && host.online === false;
-  if (!hostMissing && !hostOffline) return;
-
-  const candidates = Object.entries(players)
-    .filter(([token, p]) => token !== hostToken && p.online === true)
-    .map(([token]) => token);
-  if (candidates.length === 0) return;
-
-  hostTransferLock = true;
-  try {
-    const newHost = candidates[Math.floor(Math.random() * candidates.length)];
-    await runTransaction(roomRef, (cur) => {
-      if (!cur) return cur;
-      if (cur.hostToken !== hostToken) return;
-      return { ...cur, hostToken: newHost };
-    });
-  } catch(e){
-    console.error(e);
-  } finally {
-    hostTransferLock = false;
-    scheduleHostOfflineCheck();
-  }
 }
 
 function renderPlayers(){
@@ -561,13 +570,14 @@ function openPlayerModal(token){
   $("playerModal").classList.remove("hidden");
 }
 $("cancelPlayerModal").onclick = () => $("playerModal").classList.add("hidden");
+$("closeHostTakenModal").onclick = () => $("hostTakenModal").classList.add("hidden");
 
 $("makeHostBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
   try {
     await runTransaction(roomRef, (cur) => {
       if (!cur) return cur;
-      return { ...cur, hostToken: selectedPlayerToken };
+      return { ...cur, hostToken: selectedPlayerToken, hostOffline: false };
     });
     $("playerModal").classList.add("hidden");
   } catch(e){
@@ -582,120 +592,22 @@ $("kickBtn").onclick = async () => {
   $("playerModal").classList.add("hidden");
 };
 
-function render(){
-  const isHost = hostToken === myToken;
-  $("hostPanel").classList.toggle("hidden", !isHost);
-  $("playerArea").classList.toggle("hidden", isHost);
-  $("leaveBtn").classList.toggle("hidden", !isHost);
-
-  const banner = $("winnerBanner");
-  if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
-  else banner.classList.add("hidden");
-
-  $("startBuzzBtn").disabled = currentState === "ARMED";
-  $("resetBtn").disabled = false;
-
-  if (!isHost){
-    const b = $("buzzer");
-    if (currentState === "LOBBY" || currentState === "WAITING"){
-      b.dataset.state = "disabled"; b.textContent = "等待開始";
-      $("statusText").textContent = currentState === "LOBBY" ? "等候主持人開始遊戲" : "等候主持人開放搶答";
-    } else if (currentState === "ARMED"){
-      b.dataset.state = "armed"; b.textContent = "搶答！";
-      $("statusText").textContent = "快按！";
-    } else if (currentState === "LOCKED"){
-      if (winner && winner === myNick){
-        b.dataset.state = "success"; b.textContent = "你搶答成功！";
-        if (lastBuzzerState !== "success"){
-          spawnConfetti();
-        }
-      } else {
-        b.dataset.state = "locked"; b.textContent = "已被搶答";
-      }
-      $("statusText").textContent = `本題由 ${winner} 搶答成功`;
-    }
-  }
-  lastBuzzerState = $("buzzer").dataset.state;
-}
-
-$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
-$("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
-
-/* 離開：轉移主持人 → 移除自己 → 若房間沒人則刪除整個房間 → 回首頁 */
-$("leaveBtn").onclick = async () => {
-  if (!confirm("確定離開房間？")) return;
-  hostTransferLock = true;
+/* 我要成為主持人 */
+$("becomeHostBtn").onclick = async () => {
+  $("becomeHostBtn").disabled = true;
   try {
-    const remaining = Object.entries(players)
-      .filter(([token, p]) => token !== myToken && p.online === true)
-      .map(([token]) => token);
-
-    if (remaining.length > 0){
-      const newHost = remaining[Math.floor(Math.random() * remaining.length)];
-      await runTransaction(roomRef, (cur) => {
-        if (!cur) return cur;
-        if (cur.hostToken !== myToken) return;
-        return { ...cur, hostToken: newHost };
-      });
-    }
-    await remove(ref(db, "rooms/"+roomCode+"/players/"+myToken));
-
-    // 檢查是否已無人 → 刪除整個房間
-    const pSnap = await get(ref(db, "rooms/"+roomCode+"/players"));
-    const left = validPlayers(pSnap.val());
-    if (Object.keys(left).length === 0){
-      await remove(roomRef);
-    }
-  } catch(e){
-    console.error(e);
-  }
-  location.href = location.pathname;
-};
-
-$("buzzer").onclick = async () => {
-  if (currentState !== "ARMED") return;
-  if (myToken === hostToken) return;
-  await runTransaction(roomRef, (cur) => {
-    if (!cur) return cur;
-    if (cur.state !== "ARMED") return;
-    cur.state = "LOCKED";
-    cur.winner = myNick;
-    return cur;
-  });
-};
-
-$("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
-  btn.onclick = () => {
-    const emoji = btn.dataset.emoji;
-    let ts = Date.now();
-    if (ts <= lastReactionTsLocal) ts = lastReactionTsLocal + 1;
-    lastReactionTsLocal = ts;
-    window._lastReactionTs = ts;
-    spawnBgReaction(emoji);
-    update(roomRef, { reaction: { emoji, ts } });
-  };
-});
-
-$("shareFab").onclick = () => {
-  const url = location.origin + "/?room=" + roomCode;
-  navigator.clipboard.writeText(url).then(()=>showToast("已複製連結"));
-};
-
-/* 防止雙擊放大與下拉刷新 */
-document.addEventListener("gesturestart", e => e.preventDefault());
-document.addEventListener("dblclick", e => e.preventDefault(), { passive:false });
-let lastTouchEnd = 0;
-document.addEventListener("touchend", e => {
-  const now = Date.now();
-  if (now - lastTouchEnd <= 300) e.preventDefault();
-  lastTouchEnd = now;
-}, { passive:false });
-document.addEventListener("touchmove", e => {
-  if (e.touches.length > 1) e.preventDefault();
-}, { passive:false });
-
-const params = new URLSearchParams(location.search);
-if (params.get("room")) $("codeInput").value = params.get("room");
-</script>
-</body>
-</html>
+    let success = false;
+    await runTransaction(roomRef, (cur) => {
+      if (!cur) return cur;
+      if (!cur.hostOffline) return; // 只有 hostOffline 為 true 才可接管
+      cur.hostToken = myToken;
+      cur.hostOffline = false;
+      success = true;
+      return cur;
+    });
+    if (!success){
+      const snap = await get(roomRef);
+      const d = snap.val() || {};
+      const nick = validPlayers(d.players)[d.hostToken]?.nick || "其他人";
+      $("hostTakenText").textContent = `已由 ${nick} 成為主持人`;
+     
