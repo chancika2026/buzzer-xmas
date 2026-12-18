@@ -38,10 +38,13 @@ body::before{
 @keyframes snow{from{transform:translateY(-10px)}to{transform:translateY(30px)}}
 
 .wrap{max-width:520px;margin:0 auto;padding:24px 20px 40px;position:relative;z-index:1}
+
+/* 首頁標題改 weight 700 */
 .title{
-  font-family:var(--font);font-weight:400;
+  font-family:var(--font);font-weight:700;
   font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;
-  color:var(--cream);text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 30px rgba(247,201,72,.35);
+  color:var(--cream);
+  text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 30px rgba(247,201,72,.35);
   margin:8px 0 4px;
 }
 .subtitle{text-align:center;font-size:13px;letter-spacing:3px;opacity:.85;margin-bottom:28px;font-weight:700}
@@ -326,7 +329,6 @@ function enterRoom(){
   });
 }
 
-/* 主持人離線或離開 → 隨機任命在線玩家 */
 async function checkHostOffline(){
   if (!hostToken) return;
   const host = players[hostToken];
@@ -341,7 +343,6 @@ async function checkHostOffline(){
   } catch(e){ console.error(e); }
 }
 
-/* 排序：主持人第 1、我第 2、其餘依序 */
 function renderPlayers(){
   const list = $("playerList");
   list.innerHTML = "";
@@ -408,7 +409,6 @@ function render(){
   if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
   else banner.classList.add("hidden");
 
-  // 開始搶答：ARMED 時 disable；重設：隨時可按
   $("startBuzzBtn").disabled = currentState === "ARMED";
   $("resetBtn").disabled = false;
 
@@ -437,7 +437,6 @@ $("closeRoomBtn").onclick = () => {
   if (confirm("確定關閉房間？")) remove(roomRef).then(()=>location.reload());
 };
 
-/* 主持人離開房間：隨機任命在線玩家為新主持人，然後自己回首頁 */
 $("leaveBtn").onclick = async () => {
   if (confirm("確定離開房間？")){
     const candidates = Object.entries(players)
