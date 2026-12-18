@@ -4,6 +4,22 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>搶答掣 · FATMAN FAT CLUB</title>
+
+<!-- Open Graph / 社群分享預覽 -->
+<meta property="og:title" content="搶答掣 · FATMAN FAT CLUB" />
+<meta property="og:description" content="聖誕派對專用搶答系統" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://buzzer-xmas.vercel.app/" />
+<meta property="og:image" content="https://i.imgur.com/NnIWzNF.jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+
+<!-- Twitter / X 預覽 -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="搶答掣 · FATMAN FAT CLUB" />
+<meta name="twitter:description" content="聖誕派對專用搶答系統" />
+<meta name="twitter:image" content="https://i.imgur.com/NnIWzNF.jpeg" />
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet">
@@ -169,26 +185,11 @@ input::placeholder{color:rgba(255,244,222,.5)}
   animation:bg-reaction-rise 2000ms ease-out forwards;
 }
 @keyframes bg-reaction-rise{
-  0%{
-    opacity:.4;
-    transform:translateX(-50%) translate(0, 0) scale(2);
-  }
-  25%{
-    opacity:.35;
-    transform:translateX(-50%) translate(var(--mx), -25vh) scale(1.7);
-  }
-  55%{
-    opacity:.25;
-    transform:translateX(-50%) translate(var(--bx), -55vh) scale(1.3);
-  }
-  80%{
-    opacity:.12;
-    transform:translateX(-50%) translate(var(--bx2), -80vh) scale(1.0);
-  }
-  100%{
-    opacity:0;
-    transform:translateX(-50%) translate(var(--bx3), -105vh) scale(0.8);
-  }
+  0%{opacity:.4;transform:translateX(-50%) translate(0, 0) scale(2);}
+  25%{opacity:.35;transform:translateX(-50%) translate(var(--mx), -25vh) scale(1.7);}
+  55%{opacity:.25;transform:translateX(-50%) translate(var(--bx), -55vh) scale(1.3);}
+  80%{opacity:.12;transform:translateX(-50%) translate(var(--bx2), -80vh) scale(1.0);}
+  100%{opacity:0;transform:translateX(-50%) translate(var(--bx3), -105vh) scale(0.8);}
 }
 
 .host-panel{display:grid;grid-template-columns:1fr;gap:12px}
@@ -359,13 +360,11 @@ function spawnConfetti(){
   }
 }
 
-/* 背景表情：由底部升起，隨機左右路徑向上，200%→80%，透明 40%→0%，每次只出一個 */
 function spawnBgReaction(emoji){
   const el = document.createElement("div");
   el.className = "bg-reaction";
   el.textContent = emoji;
 
-  // 隨機路徑：在中段左右擺動，最後到上方
   const swing = () => (Math.random() * 260 - 130) + "px";
   el.style.setProperty("--mx", swing());
   el.style.setProperty("--bx", swing());
@@ -446,7 +445,6 @@ function enterRoom(){
     if (data.reaction && data.reaction.emoji && data.reaction.ts){
       if (data.reaction.ts !== window._lastReactionTs){
         window._lastReactionTs = data.reaction.ts;
-        // 避免自己按時重複播兩次：若剛自己播過且 ts 相同就略過
         if (data.reaction.ts !== lastReactionTsLocal){
           spawnBgReaction(data.reaction.emoji);
         }
@@ -589,7 +587,6 @@ $("buzzer").onclick = async () => {
   });
 };
 
-/* 每按一次只產生一個 emoji */
 $("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
   btn.onclick = () => {
     const emoji = btn.dataset.emoji;
@@ -606,7 +603,6 @@ $("shareFab").onclick = () => {
   navigator.clipboard.writeText(url).then(()=>showToast("已複製連結"));
 };
 
-/* 防止雙擊放大與下拉刷新 */
 document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("dblclick", e => e.preventDefault(), { passive:false });
 let lastTouchEnd = 0;
