@@ -1,15 +1,9 @@
-// api/socket.js — Vercel WebSocket (ws) 完整版
+// api/socket.js — Vercel 官方 ws 結構
+import http from "http";
 import { WebSocketServer } from "ws";
 import crypto from "crypto";
 
 const rooms = new Map();
-
-function genCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let s = "";
-  for (let i = 0; i < 5; i++) s += chars[Math.floor(Math.random() * chars.length)];
-  return s;
-}
 
 function broadcast(room, msg) {
   const data = JSON.stringify(msg);
@@ -50,141 +44,130 @@ function getRoom(code) {
   return r;
 }
 
-export default function handler(req, res) {
-  if (req.method === "GET" && !req.headers.upgrade) {
-    res.status(200).json({ ok: true, rooms: [...rooms.keys()] });
-    return;
-  }
-  res.status(426).end();
-}
+const server = http.createServer((req, res) => {
+  res.statusCode = 200;
+  res.end("ok");
+});
 
-export const config = { api: { bodyParser: false } };
+const wss = new WebSocketServer({ server });
 
-export function upgrade(server) {
-  const wss = new WebSocketServer({ noServer: true });
+wss.on("connection", (ws) => {
+  let room = null;
+  let token = null;
 
-  server.on("upgrade", (req, socket, head) => {
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit("connection", ws, req);
-    });
-  });
+  ws.on("message", (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
 
-  wss.on("connection", (ws) => {
-    let room = null;
-    let token = null;
+    if (msg.type === "join") {
+      const code = (msg.code || "").toUpperCase();
+      token = msg.token || crypto.randomUUID();
+      room = getRoom(code);
 
-    ws.on("message", (raw) => {
-      let msg;
-      try { msg = JSON.parse(raw); } catch { return; }
-
-      if (msg.type === "join") {
-        const code = (msg.code || "").toUpperCase();
-        token = msg.token || crypto.randomUUID();
-        room = getRoom(code);
-
-        if (room.players.size >= 10 && !room.players.has(token)) {
-          ws.send(JSON.stringify({ type: "error", message: "房間已滿（最多10人）" }));
-          return;
-        }
-
-        const existing = room.players.get(token);
-        room.players.set(token, {
-          nick: msg.nick || existing?.nick || "玩家",
-          ws,
-        });
-
-        if (!room.hostToken) room.hostToken = token;
-
-        ws.send(JSON.stringify({ type: "joined", token, code }));
-        broadcast(room, snapshot(room));
+      if (room.players.size >= 10 && !room.players.has(token)) {
+        ws.send(JSON.stringify({ type: "error", message: "房間已滿（最多10人）" }));
         return;
       }
 
-      if (!room || !token) return;
+      const existing = room.players.get(token);
+      room.players.set(token, {
+        nick: msg.nick || existing?.nick || "玩家",
+        ws,
+      });
 
-      switch (msg.type) {
-        case "startGame":
-          if (token === room.hostToken && room.state === "LOBBY") {
-            room.state = "WAITING";
-            room.winner = null;
-            room.buzzed.clear();
-            broadcast(room, snapshot(room));
-          }
-          break;
+      if (!room.hostToken) room.hostToken = token;
 
-        case "startBuzz":
-          if (token === room.hostToken && room.state === "WAITING") {
-            room.state = "ARMED";
-            room.winner = null;
-            room.buzzed.clear();
-            broadcast(room, snapshot(room));
-          }
-          break;
+      ws.send(JSON.stringify({ type: "joined", token, code }));
+      broadcast(room, snapshot(room));
+      return;
+    }
 
-        case "buzz":
-          if (room.state !== "ARMED") return;
-          if (token === room.hostToken) return;
-          if (room.buzzed.has(token)) return;
-          room.buzzed.add(token);
-          room.winner = room.players.get(token)?.nick || "玩家";
-          room.state = "LOCKED";
+    if (!room || !token) return;
+
+    switch (msg.type) {
+      case "startGame":
+        if (token === room.hostToken && room.state === "LOBBY") {
+          room.state = "WAITING";
+          room.winner = null;
+          room.buzzed.clear();
           broadcast(room, snapshot(room));
-          break;
+        }
+        break;
 
-        case "reset":
-          if (token === room.hostToken && room.state === "LOCKED") {
-            room.state = "WAITING";
-            room.winner = null;
-            room.buzzed.clear();
-            broadcast(room, snapshot(room));
-          }
-          break;
+      case "startBuzz":
+        if (token === room.hostToken && room.state === "WAITING") {
+          room.state = "ARMED";
+          room.winner = null;
+          room.buzzed.clear();
+          broadcast(room, snapshot(room));
+        }
+        break;
 
-        case "backToLobby":
-          if (token === room.hostToken) {
-            room.state = "LOBBY";
-            room.winner = null;
-            room.buzzed.clear();
-            broadcast(room, snapshot(room));
-          }
-          break;
-
-        case "transferHost":
-          if (token === room.hostToken && room.players.has(msg.toToken)) {
-            room.hostToken = msg.toToken;
-            broadcast(room, snapshot(room));
-          }
-          break;
-
-        case "kick":
-          if (token === room.hostToken && msg.toToken !== token) {
-            const p = room.players.get(msg.toToken);
-            if (p) {
-              if (p.ws) {
-                p.ws.send(JSON.stringify({ type: "kicked" }));
-                p.ws.close();
-              }
-              room.players.delete(msg.toToken);
-              broadcast(room, snapshot(room));
-            }
-          }
-          break;
-
-        case "closeRoom":
-          if (token === room.hostToken) {
-            broadcast(room, { type: "closed" });
-            rooms.delete(room.code);
-          }
-          break;
-      }
-    });
-
-    ws.on("close", () => {
-      if (room && token) {
-        const p = room.players.get(token);
-        if (p) p.ws = null;
+      case "buzz":
+        if (room.state !== "ARMED") return;
+        if (token === room.hostToken) return;
+        if (room.buzzed.has(token)) return;
+        room.buzzed.add(token);
+        room.winner = room.players.get(token)?.nick || "玩家";
+        room.state = "LOCKED";
         broadcast(room, snapshot(room));
-      }
-    });
+        break;
+
+      case "reset":
+        if (token === room.hostToken && room.state === "LOCKED") {
+          room.state = "WAITING";
+          room.winner = null;
+          room.buzzed.clear();
+          broadcast(room, snapshot(room));
+        }
+        break;
+
+      case "backToLobby":
+        if (token === room.hostToken) {
+          room.state = "LOBBY";
+          room.winner = null;
+          room.buzzed.clear();
+          broadcast(room, snapshot(room));
+        }
+        break;
+
+      case "transferHost":
+        if (token === room.hostToken && room.players.has(msg.toToken)) {
+          room.hostToken = msg.toToken;
+          broadcast(room, snapshot(room));
+        }
+        break;
+
+      case "kick":
+        if (token === room.hostToken && msg.toToken !== token) {
+          const p = room.players.get(msg.toToken);
+          if (p) {
+            if (p.ws) {
+              p.ws.send(JSON.stringify({ type: "kicked" }));
+              p.ws.close();
+            }
+            room.players.delete(msg.toToken);
+            broadcast(room, snapshot(room));
+          }
+        }
+        break;
+
+      case "closeRoom":
+        if (token === room.hostToken) {
+          broadcast(room, { type: "closed" });
+          rooms.delete(room.code);
+        }
+        break;
+    }
   });
-}
+
+  ws.on("close", () => {
+    if (room && token) {
+      const p = room.players.get(token);
+      if (p) p.ws = null;
+      broadcast(room, snapshot(room));
+    }
+  });
+});
+
+export default server;
