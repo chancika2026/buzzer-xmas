@@ -601,4 +601,101 @@ function render(){
       b.dataset.state = "disabled"; b.textContent = "等待開始";
       $("statusText").textContent = currentState === "LOBBY" ? "等候主持人開始遊戲" : "等候主持人開放搶答";
     } else if (currentState === "ARMED"){
-      b.dataset
+      b.dataset.state = "armed"; b.textContent = "搶答！";
+      $("statusText").textContent = "快按！";
+    } else if (currentState === "LOCKED"){
+      if (winner && winner === myNick){
+        b.dataset.state = "success"; b.textContent = "你搶答成功！";
+        if (lastBuzzerState !== "success"){
+          spawnConfetti();
+        }
+      } else {
+        b.dataset.state = "locked"; b.textContent = "已被搶答";
+      }
+      $("statusText").textContent = `本題由 ${winner} 搶答成功`;
+    }
+  }
+  lastBuzzerState = $("buzzer").dataset.state;
+}
+
+$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
+$("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
+
+/* 離開：轉移主持人 → 移除自己 → 若房間沒人則刪除整個房間 → 回首頁 */
+$("leaveBtn").onclick = async () => {
+  if (!confirm("確定離開房間？")) return;
+  hostTransferLock = true;
+  try {
+    const remaining = Object.entries(players)
+      .filter(([token, p]) => token !== myToken && p.online === true)
+      .map(([token]) => token);
+
+    if (remaining.length > 0){
+      const newHost = remaining[Math.floor(Math.random() * remaining.length)];
+      await runTransaction(roomRef, (cur) => {
+        if (!cur) return cur;
+        if (cur.hostToken !== myToken) return;
+        return { ...cur, hostToken: newHost };
+      });
+    }
+    await remove(ref(db, "rooms/"+roomCode+"/players/"+myToken));
+
+    // 檢查是否已無人 → 刪除整個房間
+    const pSnap = await get(ref(db, "rooms/"+roomCode+"/players"));
+    const left = validPlayers(pSnap.val());
+    if (Object.keys(left).length === 0){
+      await remove(roomRef);
+    }
+  } catch(e){
+    console.error(e);
+  }
+  location.href = location.pathname;
+};
+
+$("buzzer").onclick = async () => {
+  if (currentState !== "ARMED") return;
+  if (myToken === hostToken) return;
+  await runTransaction(roomRef, (cur) => {
+    if (!cur) return cur;
+    if (cur.state !== "ARMED") return;
+    cur.state = "LOCKED";
+    cur.winner = myNick;
+    return cur;
+  });
+};
+
+$("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
+  btn.onclick = () => {
+    const emoji = btn.dataset.emoji;
+    let ts = Date.now();
+    if (ts <= lastReactionTsLocal) ts = lastReactionTsLocal + 1;
+    lastReactionTsLocal = ts;
+    window._lastReactionTs = ts;
+    spawnBgReaction(emoji);
+    update(roomRef, { reaction: { emoji, ts } });
+  };
+});
+
+$("shareFab").onclick = () => {
+  const url = location.origin + "/?room=" + roomCode;
+  navigator.clipboard.writeText(url).then(()=>showToast("已複製連結"));
+};
+
+/* 防止雙擊放大與下拉刷新 */
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("dblclick", e => e.preventDefault(), { passive:false });
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => {
+  const now = Date.now();
+  if (now - lastTouchEnd <= 300) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive:false });
+document.addEventListener("touchmove", e => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive:false });
+
+const params = new URLSearchParams(location.search);
+if (params.get("room")) $("codeInput").value = params.get("room");
+</script>
+</body>
+</html>
