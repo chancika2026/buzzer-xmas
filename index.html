@@ -371,18 +371,6 @@ function spawnBgReaction(emoji){
   setTimeout(() => el.remove(), 2100);
 }
 
-/* 只保留有 nick 的有效玩家 */
-function validPlayers(obj){
-  const out = {};
-  if (!obj || typeof obj !== "object") return out;
-  Object.entries(obj).forEach(([token, p]) => {
-    if (p && typeof p === "object" && typeof p.nick === "string" && p.nick.trim()){
-      out[token] = p;
-    }
-  });
-  return out;
-}
-
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
 $("joinBtn").onclick = () => {
   const code = $("codeInput").value.trim();
@@ -406,38 +394,15 @@ $("nickConfirm").onclick = async () => {
     }
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
-      state:"LOBBY", hostToken:myToken, winner:null,
-      reaction:{emoji:"", ts:0},
-      players: { [myToken]: { nick: myNick, online: true } },
-      createdAt:Date.now()
+      state:"LOBBY", hostToken:myToken, winner:null, reaction:{emoji:"", ts:0}, createdAt:Date.now()
     });
   } else {
     roomCode = $("codeInput").value.trim();
     const snap = await get(ref(db, "rooms/"+roomCode));
     if (!snap.exists()) return alert("房間不存在");
-
-    const roomData = snap.val() || {};
-    const existingPlayers = validPlayers(roomData.players);
-
-    // 若房間已無人，重置為全新房間
-    if (Object.keys(existingPlayers).length === 0){
-      await set(ref(db, "rooms/"+roomCode), {
-        state:"LOBBY", hostToken:myToken, winner:null,
-        reaction:{emoji:"", ts:0},
-        players: { [myToken]: { nick: myNick, online: true } },
-        createdAt:Date.now()
-      });
-    } else {
-      // 滿 10 人檢查
-      if (Object.keys(existingPlayers).length >= 10) return alert("房間已滿（最多 10 人）");
-      // 若 hostToken 指向不存在者，先修正成自己
-      const oldHost = roomData.hostToken;
-      const hostExists = oldHost && existingPlayers[oldHost];
-      await update(ref(db, "rooms/"+roomCode), {
-        ...(hostExists ? {} : { hostToken: myToken })
-      });
-      await set(ref(db, "rooms/"+roomCode+"/players/"+myToken), { nick: myNick, online: true });
-    }
+    const pSnap = await get(ref(db, "rooms/"+roomCode+"/players"));
+    const count = pSnap.exists() ? Object.keys(pSnap.val()).length : 0;
+    if (count >= 10) return alert("房間已滿（最多 10 人）");
   }
   enterRoom();
 };
@@ -462,7 +427,7 @@ function enterRoom(){
   });
 
   onValue(playersRef, snap => {
-    players = validPlayers(snap.val());
+    players = snap.val() || {};
     renderPlayers();
     render();
     scheduleHostOfflineCheck();
@@ -543,7 +508,7 @@ function renderPlayers(){
     const isMe = token === myToken;
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
-      <span class="name">${p.nick}</span>
+      <span class="name">${p.nick || "玩家"}</span>
       ${isMe ? '<span class="me-tag">我</span>' : ""}
       ${token === hostToken ? '<span class="host-tag">主持人</span>' : ""}
       ${isHost && token !== myToken ? `<button class="gear" data-token="${token}">⚙️</button>` : ""}
@@ -557,48 +522,4 @@ function renderPlayers(){
 
 function openPlayerModal(token){
   selectedPlayerToken = token;
-  $("playerModalTitle").textContent = (players[token]?.nick || "玩家") + " 的設定";
-  $("playerModal").classList.remove("hidden");
-}
-$("cancelPlayerModal").onclick = () => $("playerModal").classList.add("hidden");
-
-$("makeHostBtn").onclick = async () => {
-  if (!selectedPlayerToken) return;
-  try {
-    await runTransaction(roomRef, (cur) => {
-      if (!cur) return cur;
-      return { ...cur, hostToken: selectedPlayerToken };
-    });
-    $("playerModal").classList.add("hidden");
-  } catch(e){
-    console.error(e);
-    alert("轉移失敗：" + e.message);
-  }
-};
-
-$("kickBtn").onclick = async () => {
-  if (!selectedPlayerToken) return;
-  await remove(ref(db, "rooms/"+roomCode+"/players/"+selectedPlayerToken));
-  $("playerModal").classList.add("hidden");
-};
-
-function render(){
-  const isHost = hostToken === myToken;
-  $("hostPanel").classList.toggle("hidden", !isHost);
-  $("playerArea").classList.toggle("hidden", isHost);
-  $("leaveBtn").classList.toggle("hidden", !isHost);
-
-  const banner = $("winnerBanner");
-  if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
-  else banner.classList.add("hidden");
-
-  $("startBuzzBtn").disabled = currentState === "ARMED";
-  $("resetBtn").disabled = false;
-
-  if (!isHost){
-    const b = $("buzzer");
-    if (currentState === "LOBBY" || currentState === "WAITING"){
-      b.dataset.state = "disabled"; b.textContent = "等待開始";
-      $("statusText").textContent = currentState === "LOBBY" ? "等候主持人開始遊戲" : "等候主持人開放搶答";
-    } else if (currentState === "ARMED"){
-      b.dataset
+  $("playerModalTitle").textContent = (players[token]?.
