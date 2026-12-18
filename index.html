@@ -211,7 +211,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .no-host-box .btn{margin-top:0}
 
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
-.modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5);text-align:center}
 .modal h3{margin:0 0 12px;font-size:18px}
 .modal .btn{margin-top:10px}
 
@@ -315,6 +315,14 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 你已成為房間主持人 -->
+<div class="modal-back hidden" id="youAreHostModal">
+  <div class="modal">
+    <h3 style="text-align:center">你已成為房間主持人</h3>
+    <button class="btn ghost" id="closeYouAreHostModal">關閉</button>
+  </div>
+</div>
+
 <div class="toast" id="toast">已複製連結</div>
 
 <script type="module">
@@ -346,6 +354,11 @@ let lastBuzzerState = null;
 let lastReactionTsLocal = 0;
 let lastHostTokenSeen = null;
 let hostTakenModalShownFor = null;
+let hostOfflineSince = null;
+let cleanupTimer = null;
+let lastMyRoleWasHost = false;
+
+const OFFLINE_REMOVE_MS = 3 * 60 * 1000; // 3 分鐘完全移除
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -474,6 +487,7 @@ function enterRoom(){
     players = validPlayers(snap.val());
     renderPlayers();
     render();
+    startCleanupLoop();
   });
 
   onValue(roomRef, snap => {
@@ -486,8 +500,20 @@ function enterRoom(){
 
     if (hostToken === myToken && hostOffline){
       update(roomRef, { hostOffline: false });
+      hostOffline = false;
     }
 
+    if (hostOffline && !hostOfflineSince) hostOfflineSince = Date.now();
+    if (!hostOffline) hostOfflineSince = null;
+
+    // 接替主持人通知（自己成為主持人時）
+    const nowIsHost = hostToken === myToken;
+    if (nowIsHost && !lastMyRoleWasHost && lastHostTokenSeen && lastHostTokenSeen !== myToken){
+      $("youAreHostModal").classList.remove("hidden");
+    }
+    lastMyRoleWasHost = nowIsHost;
+
+    // 別人成為主持人通知
     if (lastHostTokenSeen && hostToken && hostToken !== lastHostTokenSeen && hostToken !== myToken){
       const newHostNick = players[hostToken]?.nick || "玩家";
       if (hostTakenModalShownFor !== hostToken){
@@ -511,13 +537,25 @@ function enterRoom(){
     }
   });
 
-  // 設定 disconnection 行為（放在 onValue 之後，避免剛進房就被標離線）
   setTimeout(() => {
     onDisconnect(meRef).update({ online: false });
-    if (hostToken === myToken){
-      onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
-    }
+    onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
   }, 300);
+}
+
+/* 每 10 秒檢查：離線超過 3 分鐘的玩家從名單移除 */
+function startCleanupLoop(){
+  clearInterval(cleanupTimer);
+  cleanupTimer = setInterval(async () => {
+    const now = Date.now();
+    const snap = await get(playersRef);
+    const list = validPlayers(snap.val());
+    for (const [token, p] of Object.entries(list)){
+      if (p.online === false && p.offlineAt && now - p.offlineAt > OFFLINE_REMOVE_MS){
+        await remove(ref(db, "rooms/"+roomCode+"/players/"+token));
+      }
+    }
+  }, 10000);
 }
 
 function renderPlayers(){
@@ -558,6 +596,7 @@ function openPlayerModal(token){
 }
 $("cancelPlayerModal").onclick = () => $("playerModal").classList.add("hidden");
 $("closeHostTakenModal").onclick = () => $("hostTakenModal").classList.add("hidden");
+$("closeYouAreHostModal").onclick = () => $("youAreHostModal").classList.add("hidden");
 
 $("makeHostBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
@@ -579,19 +618,23 @@ $("kickBtn").onclick = async () => {
   $("playerModal").classList.add("hidden");
 };
 
+/* 我要成為主持人：放寬條件，若 hostOffline 或 host 已不存在即可接管 */
 $("becomeHostBtn").onclick = async () => {
   $("becomeHostBtn").disabled = true;
   try {
     let success = false;
     await runTransaction(roomRef, (cur) => {
       if (!cur) return cur;
-      if (!cur.hostOffline) return;
+      const hostStillThere = cur.hostToken && cur.players && cur.players[cur.hostToken] && cur.players[cur.hostToken].online !== false;
+      if (!cur.hostOffline && hostStillThere) return; // abort
       cur.hostToken = myToken;
       cur.hostOffline = false;
       success = true;
       return cur;
     });
-    if (!success){
+    if (success){
+      $("youAreHostModal").classList.remove("hidden");
+    } else {
       const snap = await get(roomRef);
       const d = snap.val() || {};
       const nick = validPlayers(d.players)[d.hostToken]?.nick || "其他人";
@@ -608,9 +651,10 @@ $("becomeHostBtn").onclick = async () => {
 function render(){
   const isHost = hostToken === myToken;
   const host = players[hostToken];
-  const noHost = !hostToken || !host || host.online === false || hostOffline;
+  const hostGone = !hostToken || !host || host.online === false;
+  const noHost = hostGone && !isHost;
 
-  $("noHostBox").classList.toggle("hidden", !noHost || isHost);
+  $("noHostBox").classList.toggle("hidden", !noHost);
   $("hostPanel").classList.toggle("hidden", !isHost);
   $("playerArea").classList.toggle("hidden", isHost);
   $("leaveBtn").classList.toggle("hidden", !isHost);
