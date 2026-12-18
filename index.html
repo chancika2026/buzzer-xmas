@@ -3,57 +3,162 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>搶答制 · Christmas Edition</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,700&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<title>搶答制 · FATMAN FAN CLUB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
   --red:#9B1B1B; --red-deep:#6E0F0F; --red-bright:#D32F2F;
   --green:#1E5B3A; --green-deep:#0E3B24;
   --cream:#FFF4DE; --gold:#F7C948; --snow:#F7F3EA;
   --gray:#8C8C8C; --buzzer:min(78vw,340px);
+  --font:"Chiron GoRound TC", sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;font-family:"Noto Sans TC",sans-serif;color:var(--cream)}
-body{background:radial-gradient(120% 80% at 50% 0%,#C62828 0%,var(--red) 35%,var(--red-deep) 100%);min-height:100dvh;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(2px 2px at 20% 30%,#fff8 50%,transparent 51%),radial-gradient(2px 2px at 70% 20%,#fff6 50%,transparent 51%),radial-gradient(1.5px 1.5px at 40% 70%,#fff7 50%,transparent 51%),radial-gradient(2px 2px at 85% 60%,#fff5 50%,transparent 51%);animation:snow 12s linear infinite}
+html,body{margin:0;min-height:100%;font-family:var(--font);color:var(--cream)}
+body{
+  background:
+    radial-gradient(120% 80% at 50% 0%, #C62828 0%, var(--red) 35%, var(--red-deep) 100%);
+  background-attachment: fixed;
+  background-size: cover;
+  background-repeat: no-repeat;
+  min-height:100dvh;
+  overflow-x:hidden;
+}
+/* 飄雪固定在 viewport，scroll 不穿崩 */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, #fff8 50%, transparent 51%),
+    radial-gradient(2px 2px at 70% 20%, #fff6 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 40% 70%, #fff7 50%, transparent 51%),
+    radial-gradient(2px 2px at 85% 60%, #fff5 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 10% 80%, #fff6 50%, transparent 51%);
+  animation:snow 12s linear infinite;
+}
 @keyframes snow{from{transform:translateY(-10px)}to{transform:translateY(30px)}}
+
 .wrap{max-width:520px;margin:0 auto;padding:24px 20px 40px;position:relative;z-index:1}
-.title{font-family:"Playfair Display",serif;font-style:italic;font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;color:var(--cream);text-shadow:0 4px 18px rgba(0,0,0,.45),0 0 30px rgba(247,201,72,.35);margin:8px 0 4px}
-.subtitle{text-align:center;font-size:13px;letter-spacing:2px;opacity:.85;margin-bottom:24px}
-.collage{background:linear-gradient(160deg,rgba(255,244,222,.12),rgba(255,244,222,.04));border:1.5px solid rgba(255,244,222,.25);border-radius:22px;padding:18px;margin-bottom:16px;box-shadow:0 12px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(4px);position:relative}
-.collage::after{content:"";position:absolute;inset:-6px;border-radius:26px;border:1px dashed rgba(247,201,72,.25);pointer-events:none}
+.title{
+  font-family:var(--font);font-weight:900;
+  font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;
+  color:var(--cream);text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 30px rgba(247,201,72,.35);
+  margin:8px 0 4px;
+}
+.subtitle{text-align:center;font-size:13px;letter-spacing:3px;opacity:.85;margin-bottom:28px;font-weight:700}
+
+/* 卡片：保留區塊感但不用白框 */
+.collage{
+  background:linear-gradient(160deg, rgba(255,244,222,.10), rgba(255,244,222,.03));
+  border-radius:22px;padding:18px;margin-bottom:16px;
+  box-shadow:0 10px 26px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.08);
+  position:relative;
+}
 label{display:block;font-size:13px;opacity:.8;margin:8px 0 6px}
-input{width:100%;padding:14px 16px;border-radius:14px;border:none;background:rgba(255,244,222,.12);color:var(--cream);font-size:16px;outline:none;border:1px solid rgba(255,244,222,.25)}
+input{
+  width:100%;padding:16px 16px;border-radius:14px;border:none;
+  background:rgba(255,244,222,.12);color:var(--cream);font-size:16px;
+  outline:none;border:1px solid rgba(255,244,222,.22);font-family:var(--font);
+}
 input::placeholder{color:rgba(255,244,222,.5)}
-.btn{display:block;width:100%;padding:15px;border-radius:16px;border:none;font-size:16px;font-weight:900;cursor:pointer;margin-top:12px;background:linear-gradient(180deg,#F7C948,#E0A800);color:#4A1A1A;box-shadow:0 8px 20px rgba(247,201,72,.35),inset 0 -3px 0 rgba(0,0,0,.15);transition:transform .12s ease}
+.btn{
+  display:block;width:100%;padding:22px 15px;border-radius:18px;border:none;
+  font-size:17px;font-weight:700;cursor:pointer;margin-top:14px;
+  background:linear-gradient(180deg,#F7C948,#E0A800);
+  color:#4A1A1A;
+  box-shadow:0 8px 20px rgba(247,201,72,.30), inset 0 -3px 0 rgba(0,0,0,.15);
+  transition:transform .12s ease;font-family:var(--font);
+}
 .btn:active{transform:scale(.97)}
-.btn.secondary{background:linear-gradient(180deg,#3D7A5A,#1E5B3A);color:var(--cream);box-shadow:0 8px 20px rgba(30,91,58,.5),inset 0 -3px 0 rgba(0,0,0,.25)}
-.btn.ghost{background:transparent;border:1px solid rgba(255,244,222,.3);color:var(--cream);box-shadow:none}
+.btn.secondary{
+  background:linear-gradient(180deg,#3D7A5A,#1E5B3A);color:var(--cream);
+  box-shadow:0 8px 20px rgba(30,91,58,.45), inset 0 -3px 0 rgba(0,0,0,.25);
+}
+.btn.ghost{background:rgba(255,244,222,.08);border:1px solid rgba(255,244,222,.22);color:var(--cream);box-shadow:none}
 .btn.danger{background:linear-gradient(180deg,#D32F2F,#8E1B1B);color:var(--cream)}
 .btn:disabled{opacity:.35;pointer-events:none}
-.code-badge{display:inline-block;padding:6px 18px;border-radius:999px;background:var(--cream);color:var(--red-deep);font-weight:900;letter-spacing:6px;font-size:20px}
-.player-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(255,244,222,.10);border:1px solid rgba(255,244,222,.18);margin-bottom:8px}
+
+/* 房間代碼列：左邊文字、右邊複製 icon */
+.code-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 4px;
+}
+.code-row .label{font-size:13px;opacity:.85}
+.code-row .code{font-weight:900;letter-spacing:4px;font-size:20px;color:var(--cream)}
+.copy-icon{
+  width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,244,222,.3);
+  background:rgba(255,244,222,.10);color:var(--cream);font-size:17px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+
+/* 玩家列表：一行一人長方形 */
+.player-row{
+  display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;
+  background:rgba(255,244,222,.10);border:1px solid rgba(255,244,222,.16);margin-bottom:8px;
+}
 .player-row.host{background:rgba(247,201,72,.20);border-color:var(--gold)}
 .player-row .dot{width:9px;height:9px;border-radius:50%;background:#5CD65C;flex:0 0 auto}
 .player-row .dot.off{background:#8C8C8C}
 .player-row .name{flex:1;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.player-row .mic{font-size:16px}
+.host-tag{
+  font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;
+  background:var(--gold);color:#4A1A1A;
+}
 .player-row .gear{background:none;border:none;color:var(--cream);font-size:18px;cursor:pointer;padding:4px 8px;opacity:.85}
+
+/* 搶答按鈕四態 */
 .buzzer-wrap{display:flex;justify-content:center;margin:18px 0 8px}
-.buzzer{width:var(--buzzer);height:var(--buzzer);border-radius:50%;border:8px solid var(--gold);font-family:"Noto Sans TC",sans-serif;font-size:clamp(22px,7vw,36px);font-weight:900;cursor:pointer;transition:all 120ms ease-out;user-select:none;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px}
-.buzzer[data-state="disabled"]{opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96)}
-.buzzer[data-state="armed"]{opacity:1;background:radial-gradient(circle at 30% 25%,#E53935,var(--red-bright) 60%,var(--red-deep));color:var(--cream);cursor:pointer;transform:scale(1);box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2);animation:pulse 1.4s ease-in-out infinite}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2)}50%{box-shadow:0 0 0 14px rgba(247,201,72,.18),0 14px 32px rgba(211,47,47,.65),inset 0 -6px 0 rgba(0,0,0,.2)}}
-.buzzer[data-state="success"]{opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));color:var(--cream);pointer-events:none;transform:scale(1.04);box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);animation:pop 220ms cubic-bezier(.2,1.4,.4,1)}
+.buzzer{
+  width:var(--buzzer);height:var(--buzzer);border-radius:50%;
+  border:8px solid var(--gold);font-family:var(--font);
+  font-size:clamp(22px,7vw,36px);font-weight:700;cursor:pointer;
+  transition:all 120ms ease-out;user-select:none;
+  display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
+}
+.buzzer[data-state="disabled"]{
+  opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;
+  cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96);
+}
+.buzzer[data-state="armed"]{
+  opacity:1;background:radial-gradient(circle at 30% 25%,#E53935,var(--red-bright) 60%,var(--red-deep));
+  color:var(--cream);cursor:pointer;transform:scale(1);
+  box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2);
+  animation:pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2)}
+  50%{box-shadow:0 0 0 14px rgba(247,201,72,.18),0 14px 32px rgba(211,47,47,.65),inset 0 -6px 0 rgba(0,0,0,.2)}
+}
+.buzzer[data-state="success"]{
+  opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));
+  color:var(--cream);pointer-events:none;transform:scale(1.04);
+  box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);
+  animation:pop 220ms cubic-bezier(.2,1.4,.4,1);
+}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
-.buzzer[data-state="locked"]{opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96)}
-.host-panel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.buzzer[data-state="locked"]{
+  opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;
+  border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96);
+}
+
+/* 主持人面板 */
+.host-panel{display:grid;grid-template-columns:1fr;gap:12px}
 .host-panel .btn{margin-top:0}
-.host-panel .full{grid-column:span 2}
-.winner-banner{text-align:center;padding:14px;border-radius:16px;margin-bottom:12px;background:linear-gradient(180deg,rgba(247,201,72,.25),rgba(247,201,72,.08));border:1px solid var(--gold);font-weight:900;font-size:18px}
+.winner-banner{
+  text-align:center;padding:28px 14px;border-radius:16px;margin-bottom:14px;
+  background:linear-gradient(180deg,rgba(247,201,72,.25),rgba(247,201,72,.08));
+  border:1px solid var(--gold);font-weight:700;font-size:18px;
+  min-height:78px;display:flex;align-items:center;justify-content:center;
+}
 .status-text{text-align:center;font-size:14px;opacity:.85;margin-top:6px}
 .hidden{display:none!important}
-.share-fab{position:absolute;top:14px;right:14px;width:42px;height:42px;border-radius:50%;border:none;background:rgba(255,244,222,.18);color:var(--cream);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,244,222,.3)}
+.close-room-btn{
+  background:transparent;border:1px solid rgba(255,244,222,.2);color:rgba(255,244,222,.7);
+  box-shadow:none;font-weight:400;font-size:14px;padding:14px;
+}
+
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .modal h3{margin:0 0 12px;font-size:18px}
@@ -63,27 +168,30 @@ input::placeholder{color:rgba(255,244,222,.5)}
 <body>
 <div class="wrap">
   <div class="title">搶答制</div>
-  <div class="subtitle">★ CHRISTMAS BUZZER EDITION ★</div>
+  <div class="subtitle">★ FATMAN FAN CLUB ★</div>
 
+  <!-- 首頁：加入房間在上、開新房間在下 -->
   <div id="home">
-    <div class="collage">
-      <button class="btn" id="createBtn">開新房間</button>
-    </div>
     <div class="collage">
       <label>房間代碼（3 位數字）</label>
       <input id="codeInput" maxlength="3" inputmode="numeric" placeholder="例如 042" />
       <button class="btn secondary" id="joinBtn">加入房間</button>
     </div>
+    <div class="collage">
+      <button class="btn" id="createBtn">開新房間</button>
+    </div>
   </div>
 
-  <div id="room" class="hidden" style="position:relative">
-    <button class="share-fab" id="shareFab" title="分享">🔗</button>
-
-    <div class="collage" style="text-align:center">
-      <div style="font-size:13px;opacity:.8;margin-bottom:6px">房間代碼</div>
-      <div class="code-badge" id="roomCode">---</div>
+  <div id="room" class="hidden">
+    <!-- 房間代碼列：左邊文字、右邊複製 icon -->
+    <div class="collage">
+      <div class="code-row">
+        <div class="label">房間代碼 <span class="code" id="roomCode">---</span></div>
+        <button class="copy-icon" id="shareFab" title="複製連結">🔗</button>
+      </div>
     </div>
 
+    <!-- 玩家端：搶答按鈕置頂最大 -->
     <div id="playerArea">
       <div class="buzzer-wrap">
         <button class="buzzer" id="buzzer" data-state="disabled">等待開始</button>
@@ -91,24 +199,27 @@ input::placeholder{color:rgba(255,244,222,.5)}
       <div class="status-text" id="statusText"></div>
     </div>
 
+    <!-- 主持人面板：只留開始搶答 / 重設 -->
     <div class="collage hidden" id="hostPanel">
       <div class="winner-banner hidden" id="winnerBanner"></div>
       <div class="host-panel">
-        <button class="btn full" id="startGameBtn">開始遊戲</button>
-        <button class="btn secondary full" id="startBuzzBtn">開始搶答</button>
+        <button class="btn secondary" id="startBuzzBtn">開始搶答</button>
         <button class="btn ghost" id="resetBtn">重設</button>
-        <button class="btn ghost" id="backLobbyBtn">回到等人加入</button>
-        <button class="btn danger full" id="closeRoomBtn">關閉房間</button>
       </div>
     </div>
 
+    <!-- 玩家名單 -->
     <div class="collage">
       <div style="font-size:13px;opacity:.8;margin-bottom:10px">玩家名單</div>
       <div id="playerList"></div>
     </div>
+
+    <!-- 關閉房間：低調 -->
+    <button class="btn close-room-btn hidden" id="closeRoomBtn">關閉房間</button>
   </div>
 </div>
 
+<!-- 暱稱 modal -->
 <div class="modal-back hidden" id="nickModal">
   <div class="modal">
     <h3>輸入你的暱稱</h3>
@@ -117,6 +228,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 玩家設定 modal -->
 <div class="modal-back hidden" id="playerModal">
   <div class="modal">
     <h3 id="playerModalTitle">玩家設定</h3>
@@ -126,10 +238,11 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 分享 modal -->
 <div class="modal-back hidden" id="shareModal">
   <div class="modal">
     <h3>分享房間</h3>
-    <div style="text-align:center;margin:10px 0"><span class="code-badge" id="shareCode">---</span></div>
+    <div style="text-align:center;margin:10px 0"><span class="code" id="shareCode">---</span></div>
     <input id="shareLink" readonly />
     <button class="btn" id="copyLinkBtn">複製連結</button>
     <button class="btn ghost" id="closeShareModal">關閉</button>
@@ -225,17 +338,23 @@ function enterRoom(){
   });
 }
 
+/* 主持人固定排最頂 */
 function renderPlayers(){
   const list = $("playerList");
   list.innerHTML = "";
   const isHost = hostToken === myToken;
-  Object.entries(players).forEach(([token, p]) => {
+  const entries = Object.entries(players).sort((a, b) => {
+    if (a[0] === hostToken) return -1;
+    if (b[0] === hostToken) return 1;
+    return 0;
+  });
+  entries.forEach(([token, p]) => {
     const row = document.createElement("div");
     row.className = "player-row" + (token === hostToken ? " host" : "");
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
       <span class="name">${p.nick || "玩家"}</span>
-      ${token === hostToken ? '<span class="mic">🎤</span>' : ""}
+      ${token === hostToken ? '<span class="host-tag">主持人</span>' : ""}
       ${isHost && token !== myToken ? `<button class="gear" data-token="${token}">⚙️</button>` : ""}
     `;
     list.appendChild(row);
@@ -266,15 +385,14 @@ function render(){
   const isHost = hostToken === myToken;
   $("hostPanel").classList.toggle("hidden", !isHost);
   $("playerArea").classList.toggle("hidden", isHost);
+  $("closeRoomBtn").classList.toggle("hidden", !isHost);
 
   const banner = $("winnerBanner");
   if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
   else banner.classList.add("hidden");
 
-  $("startGameBtn").disabled = currentState !== "LOBBY";
   $("startBuzzBtn").disabled = currentState !== "WAITING";
   $("resetBtn").disabled = currentState !== "LOCKED";
-  $("backLobbyBtn").disabled = currentState === "LOBBY";
 
   if (!isHost){
     const b = $("buzzer");
@@ -295,10 +413,8 @@ function render(){
   }
 }
 
-$("startGameBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
 $("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
 $("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
-$("backLobbyBtn").onclick = () => update(roomRef, { state:"LOBBY", winner:null });
 $("closeRoomBtn").onclick = () => {
   if (confirm("確定關閉房間？")) remove(roomRef).then(()=>location.reload());
 };
