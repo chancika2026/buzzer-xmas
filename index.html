@@ -39,7 +39,6 @@ body::before{
 
 .wrap{max-width:520px;margin:0 auto;padding:24px 20px 40px;position:relative;z-index:1}
 
-/* 首頁標題改 weight 700 */
 .title{
   font-family:var(--font);font-weight:700;
   font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;
@@ -79,6 +78,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .btn.danger{background:linear-gradient(180deg,#D32F2F,#8E1B1B);color:var(--cream)}
 .btn:disabled{opacity:.35;pointer-events:none}
 
+.code-section{margin-top:16px;padding:6px 4px;background:transparent;border:none;box-shadow:none}
 .code-row{display:flex;align-items:center;justify-content:space-between;padding:6px 4px}
 .code-row .label{font-size:13px;opacity:.85}
 .code-row .code{font-weight:900;letter-spacing:4px;font-size:20px;color:var(--cream)}
@@ -105,13 +105,12 @@ input::placeholder{color:rgba(255,244,222,.5)}
 }
 .player-row .gear{background:none;border:none;color:var(--cream);font-size:18px;cursor:pointer;padding:4px 8px;opacity:.85}
 
-/* 搶答掣 weight 550 */
-.buzzer-wrap{display:flex;justify-content:center;margin:18px 0 8px}
+.buzzer-wrap{display:flex;justify-content:center;margin:18px 0 8px;position:relative}
 .buzzer{
   width:var(--buzzer);height:var(--buzzer);border-radius:50%;
   border:8px solid var(--gold);font-family:var(--font);
   font-size:clamp(22px,7vw,36px);font-weight:550;cursor:pointer;
-  transition:all 120ms ease-out;user-select:none;
+  transition:all 120ms ease-out;user-select:none;position:relative;
   display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
 }
 .buzzer[data-state="disabled"]{opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96)}
@@ -120,6 +119,57 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .buzzer[data-state="success"]{opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));color:var(--cream);pointer-events:none;transform:scale(1.04);box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);animation:pop 220ms cubic-bezier(.2,1.4,.4,1)}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
 .buzzer[data-state="locked"]{opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96)}
+
+/* 彩帶 emoji：放大 2.5 倍、灑出按鈕以外 */
+.confetti-emoji{
+  position:absolute;left:50%;top:50%;
+  pointer-events:none;
+  transform:translate(-50%,-50%);
+  animation:confetti-fly 1100ms ease-out forwards;
+  z-index:10;
+}
+@keyframes confetti-fly{
+  0%{
+    opacity:1;
+    transform:translate(-50%,-50%) translate(0,0) scale(0.6) rotate(0deg);
+  }
+  100%{
+    opacity:0;
+    transform:translate(-50%,-50%) translate(var(--dx),var(--dy)) scale(1.4) rotate(var(--rot));
+  }
+}
+
+/* 表情心情列 */
+.reaction-row{
+  display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
+  margin:8px 0 4px;
+}
+.reaction-btn{
+  font-size:26px;line-height:1;
+  padding:10px 12px;border-radius:14px;
+  border:1px solid rgba(255,244,222,.2);
+  background:rgba(255,244,222,.10);
+  cursor:pointer;transition:transform .12s ease;
+}
+.reaction-btn:active{transform:scale(.9)}
+
+/* 背景大型表情 300% 25% 透明 */
+.bg-reaction{
+  position:fixed;
+  left:50%;top:50%;
+  font-size:300%;
+  opacity:.25;
+  pointer-events:none;
+  z-index:0;
+  transform:translate(-50%,-50%) scale(1);
+  animation:bg-reaction-pop 1600ms ease-out forwards;
+}
+@keyframes bg-reaction-pop{
+  0%{opacity:0; transform:translate(-50%,-50%) scale(.6);}
+  15%{opacity:.25; transform:translate(-50%,-50%) scale(3);}
+  70%{opacity:.25; transform:translate(-50%,-50%) scale(3);}
+  100%{opacity:0; transform:translate(-50%,-50%) scale(3.4);}
+}
 
 .host-panel{display:grid;grid-template-columns:1fr;gap:12px}
 .host-panel .btn{margin-top:0}
@@ -131,10 +181,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
 }
 .status-text{text-align:center;font-size:14px;opacity:.85;margin-top:25px}
 .hidden{display:none!important}
-.close-room-btn{
-  background:transparent;border:1px solid rgba(255,244,222,.2);color:rgba(255,244,222,.7);
-  box-shadow:none;font-weight:400;font-size:14px;padding:14px;
-}
 .leave-btn{
   background:transparent;border:1px solid rgba(255,244,222,.2);color:rgba(255,244,222,.7);
   box-shadow:none;font-weight:400;font-size:14px;padding:14px;
@@ -173,7 +219,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
 
   <div id="room" class="hidden">
     <div id="playerArea">
-      <div class="buzzer-wrap">
+      <div class="buzzer-wrap" id="buzzerWrap">
         <button class="buzzer" id="buzzer" data-state="disabled">等待開始</button>
       </div>
       <div class="status-text" id="statusText"></div>
@@ -190,12 +236,23 @@ input::placeholder{color:rgba(255,244,222,.5)}
     <div class="collage">
       <div style="font-size:13px;opacity:.8;margin-bottom:10px">玩家名單</div>
       <div id="playerList"></div>
+
+      <!-- 實時表情心情 -->
+      <div class="reaction-row" id="reactionRow">
+        <button class="reaction-btn" data-emoji="🫠">🫠</button>
+        <button class="reaction-btn" data-emoji="❤️">❤️</button>
+        <button class="reaction-btn" data-emoji="🎄">🎄</button>
+        <button class="reaction-btn" data-emoji="🎉">🎉</button>
+        <button class="reaction-btn" data-emoji="👎">👎</button>
+        <button class="reaction-btn" data-emoji="😅">😅</button>
+        <button class="reaction-btn" data-emoji="💀">💀</button>
+        <button class="reaction-btn" data-emoji="💩">💩</button>
+      </div>
     </div>
 
     <button class="btn leave-btn hidden" id="leaveBtn">離開房間</button>
-    <button class="btn close-room-btn hidden" id="closeRoomBtn">關閉房間</button>
 
-    <div class="collage" style="margin-top:16px">
+    <div class="code-section">
       <div class="code-row">
         <div class="label">房間代碼 <span class="code" id="roomCode">---</span></div>
         <button class="copy-icon" id="shareFab" title="複製連結">🔗</button>
@@ -248,6 +305,7 @@ let currentState = "LOBBY", hostToken = null, winner = null;
 let players = {};
 let pendingAction = null;
 let selectedPlayerToken = null;
+let lastBuzzerState = null;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -258,6 +316,33 @@ function showToast(text){
   t.classList.add("show");
   clearTimeout(t._timer);
   t._timer = setTimeout(()=>t.classList.remove("show"), 1600);
+}
+
+const CONFETTI_EMOJIS = ["🎉","🎄","🎁","⛄","🔔","🍬","🥂","🌟","❄️","🎅","✨","🦌","🎊","🤶","🧦"];
+function spawnConfetti(){
+  const wrap = $("buzzerWrap");
+  for (let i = 0; i < 5; i++){
+    const el = document.createElement("span");
+    el.className = "confetti-emoji";
+    el.textContent = CONFETTI_EMOJIS[Math.floor(Math.random() * CONFETTI_EMOJIS.length)];
+    const angle = (Math.PI * 2 * i) / 5 + (Math.random() * 0.6 - 0.3);
+    const dist = 160 + Math.random() * 80; // 更大範圍，灑出按鈕外
+    el.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+    el.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+    el.style.setProperty("--rot", (Math.random() * 360 - 180) + "deg");
+    el.style.fontSize = (40 + Math.random() * 15) + "px"; // 2.5 倍
+    wrap.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+}
+
+/* 背景大型表情 */
+function spawnBgReaction(emoji){
+  const el = document.createElement("div");
+  el.className = "bg-reaction";
+  el.textContent = emoji;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
 }
 
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
@@ -283,7 +368,7 @@ $("nickConfirm").onclick = async () => {
     }
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
-      state:"LOBBY", hostToken:myToken, winner:null, createdAt:Date.now()
+      state:"LOBBY", hostToken:myToken, winner:null, reaction:{emoji:"", ts:0}, createdAt:Date.now()
     });
   } else {
     roomCode = $("codeInput").value.trim();
@@ -326,6 +411,14 @@ function enterRoom(){
     winner = data.winner || null;
     renderPlayers();
     render();
+
+    // 同步背景表情
+    if (data.reaction && data.reaction.emoji && data.reaction.ts){
+      if (data.reaction.ts !== window._lastReactionTs){
+        window._lastReactionTs = data.reaction.ts;
+        spawnBgReaction(data.reaction.emoji);
+      }
+    }
   });
 }
 
@@ -402,7 +495,6 @@ function render(){
   const isHost = hostToken === myToken;
   $("hostPanel").classList.toggle("hidden", !isHost);
   $("playerArea").classList.toggle("hidden", isHost);
-  $("closeRoomBtn").classList.toggle("hidden", !isHost);
   $("leaveBtn").classList.toggle("hidden", !isHost);
 
   const banner = $("winnerBanner");
@@ -423,19 +515,20 @@ function render(){
     } else if (currentState === "LOCKED"){
       if (winner && winner === myNick){
         b.dataset.state = "success"; b.textContent = "你搶答成功！";
+        if (lastBuzzerState !== "success"){
+          spawnConfetti();
+        }
       } else {
         b.dataset.state = "locked"; b.textContent = "已被搶答";
       }
       $("statusText").textContent = `本題由 ${winner} 搶答成功`;
     }
   }
+  lastBuzzerState = $("buzzer").dataset.state;
 }
 
 $("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
 $("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
-$("closeRoomBtn").onclick = () => {
-  if (confirm("確定關閉房間？")) remove(roomRef).then(()=>location.reload());
-};
 
 $("leaveBtn").onclick = async () => {
   if (confirm("確定離開房間？")){
@@ -462,6 +555,15 @@ $("buzzer").onclick = async () => {
     return cur;
   });
 };
+
+/* 表情心情按鈕：寫入 Firebase，全部人同步顯示 */
+$("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
+  btn.onclick = () => {
+    const emoji = btn.dataset.emoji;
+    spawnBgReaction(emoji); // 自己立刻看到
+    update(roomRef, { reaction: { emoji, ts: Date.now() } });
+  };
+});
 
 $("shareFab").onclick = () => {
   const url = location.origin + "/?room=" + roomCode;
