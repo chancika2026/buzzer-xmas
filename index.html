@@ -119,6 +119,9 @@ input::placeholder{color:rgba(255,244,222,.5)}
   font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;
   background:var(--gold);color:#4A1A1A;margin-left:6px;white-space:nowrap;
 }
+.offline-host-tag{
+  font-size:14px;margin-left:6px;white-space:nowrap;opacity:.9;
+}
 .me-tag{
   font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;
   background:rgba(255,244,222,.25);color:var(--cream);margin-left:6px;white-space:nowrap;
@@ -315,7 +318,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
-<!-- 你已成為房間主持人 -->
 <div class="modal-back hidden" id="youAreHostModal">
   <div class="modal">
     <h3 style="text-align:center">你已成為房間主持人</h3>
@@ -354,11 +356,10 @@ let lastBuzzerState = null;
 let lastReactionTsLocal = 0;
 let lastHostTokenSeen = null;
 let hostTakenModalShownFor = null;
-let hostOfflineSince = null;
 let cleanupTimer = null;
 let lastMyRoleWasHost = false;
 
-const OFFLINE_REMOVE_MS = 3 * 60 * 1000; // 3 分鐘完全移除
+const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -503,17 +504,12 @@ function enterRoom(){
       hostOffline = false;
     }
 
-    if (hostOffline && !hostOfflineSince) hostOfflineSince = Date.now();
-    if (!hostOffline) hostOfflineSince = null;
-
-    // 接替主持人通知（自己成為主持人時）
     const nowIsHost = hostToken === myToken;
     if (nowIsHost && !lastMyRoleWasHost && lastHostTokenSeen && lastHostTokenSeen !== myToken){
       $("youAreHostModal").classList.remove("hidden");
     }
     lastMyRoleWasHost = nowIsHost;
 
-    // 別人成為主持人通知
     if (lastHostTokenSeen && hostToken && hostToken !== lastHostTokenSeen && hostToken !== myToken){
       const newHostNick = players[hostToken]?.nick || "玩家";
       if (hostTakenModalShownFor !== hostToken){
@@ -538,12 +534,13 @@ function enterRoom(){
   });
 
   setTimeout(() => {
-    onDisconnect(meRef).update({ online: false });
-    onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
+    onDisconnect(meRef).update({ online: false, offlineAt: Date.now() });
+    if (hostToken === myToken){
+      onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
+    }
   }, 300);
 }
 
-/* 每 10 秒檢查：離線超過 3 分鐘的玩家從名單移除 */
 function startCleanupLoop(){
   clearInterval(cleanupTimer);
   cleanupTimer = setInterval(async () => {
@@ -575,11 +572,22 @@ function renderPlayers(){
     const row = document.createElement("div");
     row.className = "player-row";
     const isMe = token === myToken;
+    const isCurrentHost = token === hostToken;
+    const hostOfflineNow = isCurrentHost && (p.online === false || hostOffline);
+
+    // 主持人 tag：在線顯示黃色主持人；離線顯示斷連 icon
+    let hostBadge = "";
+    if (isCurrentHost){
+      hostBadge = hostOfflineNow
+        ? '<span class="offline-host-tag" title="主持人已離線">⛓️‍💥</span>'
+        : '<span class="host-tag">主持人</span>';
+    }
+
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
       <span class="name">${p.nick}</span>
       ${isMe ? '<span class="me-tag">我</span>' : ""}
-      ${token === hostToken ? '<span class="host-tag">主持人</span>' : ""}
+      ${hostBadge}
       ${isHost && token !== myToken ? `<button class="gear" data-token="${token}">⚙️</button>` : ""}
     `;
     list.appendChild(row);
@@ -618,7 +626,6 @@ $("kickBtn").onclick = async () => {
   $("playerModal").classList.add("hidden");
 };
 
-/* 我要成為主持人：放寬條件，若 hostOffline 或 host 已不存在即可接管 */
 $("becomeHostBtn").onclick = async () => {
   $("becomeHostBtn").disabled = true;
   try {
@@ -626,7 +633,7 @@ $("becomeHostBtn").onclick = async () => {
     await runTransaction(roomRef, (cur) => {
       if (!cur) return cur;
       const hostStillThere = cur.hostToken && cur.players && cur.players[cur.hostToken] && cur.players[cur.hostToken].online !== false;
-      if (!cur.hostOffline && hostStillThere) return; // abort
+      if (!cur.hostOffline && hostStillThere) return;
       cur.hostToken = myToken;
       cur.hostOffline = false;
       success = true;
