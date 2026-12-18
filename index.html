@@ -194,25 +194,51 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+
 <script>
 const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/socket";
-let ws, myToken = localStorage.getItem("buzzerToken") || null;
+let ws = null;
+let myToken = localStorage.getItem("buzzerToken") || null;
 let roomCode = null, myNick = null, isHost = false, currentState = "LOBBY", winner = null;
+let pendingJoin = null;
 
 function $(id){ return document.getElementById(id); }
 
-function connect(){
+function genToken(){
+  return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function connectAndJoin(){
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
+    // 已連線或連線中
+    if (ws.readyState === 1) doJoin();
+    return;
+  }
   ws = new WebSocket(WS_URL);
   ws.onopen = () => {
-    if (roomCode && myToken) send({ type:"join", code:roomCode, token:myToken, nick:myNick });
+    console.log("WS open");
+    if (pendingJoin) doJoin();
   };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
+    console.log("WS msg", msg);
     handle(msg);
   };
-  ws.onclose = () => setTimeout(connect, 1500); // 300 秒斷線自動重連
+  ws.onerror = (e) => {
+    console.error("WS error", e);
+    alert("連線失敗，請重新整理頁面");
+  };
+  ws.onclose = () => {
+    console.log("WS close");
+    setTimeout(connectAndJoin, 1500);
+  };
 }
-function send(obj){ if(ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function doJoin(){
+  if (!roomCode || !myNick) return;
+  if (!myToken) { myToken = genToken(); localStorage.setItem("buzzerToken", myToken); }
+  ws.send(JSON.stringify({ type:"join", code:roomCode, token:myToken, nick:myNick }));
+}
 
 function handle(msg){
   if (msg.type === "joined"){
@@ -233,7 +259,6 @@ function handle(msg){
 }
 
 function render(msg){
-  // 玩家名單
   const list = $("playerList"); list.innerHTML = "";
   msg.players.forEach(p => {
     const chip = document.createElement("div");
@@ -242,20 +267,18 @@ function render(msg){
     list.appendChild(chip);
   });
 
-  // 主持人面板
   $("hostPanel").classList.toggle("hidden", !isHost);
   $("playerArea").classList.toggle("hidden", isHost);
+
   const banner = $("winnerBanner");
   if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
   else banner.classList.add("hidden");
 
-  // 主持人按鈕狀態
   $("startGameBtn").disabled = currentState !== "LOBBY";
   $("startBuzzBtn").disabled = currentState !== "WAITING";
   $("resetBtn").disabled = currentState !== "LOCKED";
   $("backLobbyBtn").disabled = currentState === "LOBBY";
 
-  // 玩家按鈕四態
   if (!isHost){
     const b = $("buzzer");
     if (currentState === "LOBBY" || currentState === "WAITING"){
@@ -276,36 +299,42 @@ function render(msg){
   }
 }
 
-// 首頁按鈕
 $("createBtn").onclick = () => {
-  myNick = $("nickInput").value.trim(); if(!myNick) return alert("請輸入暱稱");
+  myNick = $("nickInput").value.trim();
+  if(!myNick) return alert("請輸入暱稱");
   roomCode = Math.random().toString(36).slice(2,7).toUpperCase();
-  localStorage.setItem("buzzerToken", "");
-  myToken = null; connect();
-  setTimeout(() => send({ type:"join", code:roomCode, token:null, nick:myNick }), 300);
+  myToken = genToken();
+  localStorage.setItem("buzzerToken", myToken);
+  pendingJoin = true;
+  connectAndJoin();
 };
+
 $("joinBtn").onclick = () => {
-  myNick = $("nickInput").value.trim(); if(!myNick) return alert("請輸入暱稱");
-  roomCode = $("codeInput").value.trim().toUpperCase(); if(!roomCode) return alert("請輸入房間代碼");
-  connect();
-  setTimeout(() => send({ type:"join", code:roomCode, token:localStorage.getItem("buzzerToken") || null, nick:myNick }), 300);
+  myNick = $("nickInput").value.trim();
+  if(!myNick) return alert("請輸入暱稱");
+  roomCode = $("codeInput").value.trim().toUpperCase();
+  if(!roomCode) return alert("請輸入房間代碼");
+  if (!myToken) { myToken = genToken(); localStorage.setItem("buzzerToken", myToken); }
+  pendingJoin = true;
+  connectAndJoin();
 };
+
 $("copyLinkBtn").onclick = () => {
   const url = location.origin + "/?room=" + roomCode;
   navigator.clipboard.writeText(url).then(()=>alert("已複製連結"));
 };
-$("buzzer").onclick = () => send({ type:"buzz" });
-$("startGameBtn").onclick = () => send({ type:"startGame" });
-$("startBuzzBtn").onclick = () => send({ type:"startBuzz" });
-$("resetBtn").onclick = () => send({ type:"reset" });
-$("backLobbyBtn").onclick = () => send({ type:"backToLobby" });
-$("closeRoomBtn").onclick = () => { if(confirm("確定關閉房間？")) send({ type:"closeRoom" }); };
+$("buzzer").onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type:"buzz" }));
+$("startGameBtn").onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type:"startGame" }));
+$("startBuzzBtn").onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type:"startBuzz" }));
+$("resetBtn").onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type:"reset" }));
+$("backLobbyBtn").onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ type:"backToLobby" }));
+$("closeRoomBtn").onclick = () => {
+  if(confirm("確定關閉房間？") && ws && ws.readyState === 1) ws.send(JSON.stringify({ type:"closeRoom" }));
+};
 
-// 從連結自動帶入房間代碼
 const params = new URLSearchParams(location.search);
 if (params.get("room")) $("codeInput").value = params.get("room").toUpperCase();
-
-connect();
 </script>
+  
 </body>
 </html>
