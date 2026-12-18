@@ -1,5 +1,6 @@
-// api/socket.js — 完整可用版
+// api/socket.js — Vercel WebSocket (ws) 完整版
 import { WebSocketServer } from "ws";
+import crypto from "crypto";
 
 const rooms = new Map();
 
@@ -38,9 +39,9 @@ function getRoom(code) {
   if (!r) {
     r = {
       code,
-      players: new Map(), // token -> { nick, ws }
+      players: new Map(),
       hostToken: null,
-      state: "LOBBY", // LOBBY | WAITING | ARMED | LOCKED
+      state: "LOBBY",
       winner: null,
       buzzed: new Set(),
     };
@@ -59,9 +60,9 @@ export default function handler(req, res) {
 
 export const config = { api: { bodyParser: false } };
 
-// 若平台支援直接 upgrade（Vercel Fluid Compute 模式下）：
 export function upgrade(server) {
   const wss = new WebSocketServer({ noServer: true });
+
   server.on("upgrade", (req, socket, head) => {
     wss.handleUpgrade(req, socket, head, (ws) => {
       wss.emit("connection", ws, req);
@@ -76,7 +77,6 @@ export function upgrade(server) {
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
 
-      // 加入房間
       if (msg.type === "join") {
         const code = (msg.code || "").toUpperCase();
         token = msg.token || crypto.randomUUID();
@@ -93,7 +93,8 @@ export function upgrade(server) {
           ws,
         });
 
-        if (!room.hostToken) room.hostToken = token; // 開房者為第一任主持人
+        if (!room.hostToken) room.hostToken = token;
+
         ws.send(JSON.stringify({ type: "joined", token, code }));
         broadcast(room, snapshot(room));
         return;
@@ -102,7 +103,7 @@ export function upgrade(server) {
       if (!room || !token) return;
 
       switch (msg.type) {
-        case "startGame": // LOBBY -> WAITING (僅主持人)
+        case "startGame":
           if (token === room.hostToken && room.state === "LOBBY") {
             room.state = "WAITING";
             room.winner = null;
@@ -111,7 +112,7 @@ export function upgrade(server) {
           }
           break;
 
-        case "startBuzz": // WAITING -> ARMED (僅主持人)
+        case "startBuzz":
           if (token === room.hostToken && room.state === "WAITING") {
             room.state = "ARMED";
             room.winner = null;
@@ -120,9 +121,9 @@ export function upgrade(server) {
           }
           break;
 
-        case "buzz": // 玩家搶答
+        case "buzz":
           if (room.state !== "ARMED") return;
-          if (token === room.hostToken) return; // 主持人不可搶答
+          if (token === room.hostToken) return;
           if (room.buzzed.has(token)) return;
           room.buzzed.add(token);
           room.winner = room.players.get(token)?.nick || "玩家";
@@ -130,7 +131,7 @@ export function upgrade(server) {
           broadcast(room, snapshot(room));
           break;
 
-        case "reset": // LOCKED -> WAITING，清走上題人名
+        case "reset":
           if (token === room.hostToken && room.state === "LOCKED") {
             room.state = "WAITING";
             room.winner = null;
@@ -139,7 +140,7 @@ export function upgrade(server) {
           }
           break;
 
-        case "backToLobby": // 回到等人加入畫面，保留玩家名單
+        case "backToLobby":
           if (token === room.hostToken) {
             room.state = "LOBBY";
             room.winner = null;
@@ -148,14 +149,14 @@ export function upgrade(server) {
           }
           break;
 
-        case "transferHost": // 轉讓主持人
+        case "transferHost":
           if (token === room.hostToken && room.players.has(msg.toToken)) {
             room.hostToken = msg.toToken;
             broadcast(room, snapshot(room));
           }
           break;
 
-        case "kick": // 踢人
+        case "kick":
           if (token === room.hostToken && msg.toToken !== token) {
             const p = room.players.get(msg.toToken);
             if (p) {
@@ -164,7 +165,6 @@ export function upgrade(server) {
                 p.ws.close();
               }
               room.players.delete(msg.toToken);
-              if (msg.toToken === room.hostToken) room.hostToken = token;
               broadcast(room, snapshot(room));
             }
           }
@@ -182,7 +182,7 @@ export function upgrade(server) {
     ws.on("close", () => {
       if (room && token) {
         const p = room.players.get(token);
-        if (p) p.ws = null; // 保留玩家身分，允許重連
+        if (p) p.ws = null;
         broadcast(room, snapshot(room));
       }
     });
