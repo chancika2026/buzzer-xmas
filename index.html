@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>搶答制 · FATMAN FAN CLUB</title>
+<title>搶答掣 · FATMAN FAN CLUB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap" rel="stylesheet">
@@ -18,15 +18,13 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%;font-family:var(--font);color:var(--cream)}
 body{
-  background:
-    radial-gradient(120% 80% at 50% 0%, #C62828 0%, var(--red) 35%, var(--red-deep) 100%);
+  background:radial-gradient(120% 80% at 50% 0%, #C62828 0%, var(--red) 35%, var(--red-deep) 100%);
   background-attachment: fixed;
   background-size: cover;
   background-repeat: no-repeat;
   min-height:100dvh;
   overflow-x:hidden;
 }
-/* 飄雪固定在 viewport，scroll 不穿崩 */
 body::before{
   content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background-image:
@@ -41,14 +39,13 @@ body::before{
 
 .wrap{max-width:520px;margin:0 auto;padding:24px 20px 40px;position:relative;z-index:1}
 .title{
-  font-family:var(--font);font-weight:900;
+  font-family:var(--font);font-weight:400;
   font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;
   color:var(--cream);text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 30px rgba(247,201,72,.35);
   margin:8px 0 4px;
 }
 .subtitle{text-align:center;font-size:13px;letter-spacing:3px;opacity:.85;margin-bottom:28px;font-weight:700}
 
-/* 卡片：保留區塊感但不用白框 */
 .collage{
   background:linear-gradient(160deg, rgba(255,244,222,.10), rgba(255,244,222,.03));
   border-radius:22px;padding:18px;margin-bottom:16px;
@@ -79,11 +76,8 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .btn.danger{background:linear-gradient(180deg,#D32F2F,#8E1B1B);color:var(--cream)}
 .btn:disabled{opacity:.35;pointer-events:none}
 
-/* 房間代碼列：左邊文字、右邊複製 icon */
-.code-row{
-  display:flex;align-items:center;justify-content:space-between;
-  padding:6px 4px;
-}
+/* 房間代碼列置底 */
+.code-row{display:flex;align-items:center;justify-content:space-between;padding:6px 4px}
 .code-row .label{font-size:13px;opacity:.85}
 .code-row .code{font-weight:900;letter-spacing:4px;font-size:20px;color:var(--cream)}
 .copy-icon{
@@ -92,7 +86,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
   display:flex;align-items:center;justify-content:center;cursor:pointer;
 }
 
-/* 玩家列表：一行一人長方形 */
+/* 玩家列表 */
 .player-row{
   display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;
   background:rgba(255,244,222,.10);border:1px solid rgba(255,244,222,.16);margin-bottom:8px;
@@ -103,11 +97,15 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .player-row .name{flex:1;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .host-tag{
   font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;
-  background:var(--gold);color:#4A1A1A;
+  background:var(--gold);color:#4A1A1A;margin-left:6px;
+}
+.me-tag{
+  font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;
+  background:rgba(255,244,222,.25);color:var(--cream);margin-left:6px;
 }
 .player-row .gear{background:none;border:none;color:var(--cream);font-size:18px;cursor:pointer;padding:4px 8px;opacity:.85}
 
-/* 搶答按鈕四態 */
+/* 搶答按鈕 */
 .buzzer-wrap{display:flex;justify-content:center;margin:18px 0 8px}
 .buzzer{
   width:var(--buzzer);height:var(--buzzer);border-radius:50%;
@@ -116,32 +114,12 @@ input::placeholder{color:rgba(255,244,222,.5)}
   transition:all 120ms ease-out;user-select:none;
   display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
 }
-.buzzer[data-state="disabled"]{
-  opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;
-  cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96);
-}
-.buzzer[data-state="armed"]{
-  opacity:1;background:radial-gradient(circle at 30% 25%,#E53935,var(--red-bright) 60%,var(--red-deep));
-  color:var(--cream);cursor:pointer;transform:scale(1);
-  box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2);
-  animation:pulse 1.4s ease-in-out infinite;
-}
-@keyframes pulse{
-  0%,100%{box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2)}
-  50%{box-shadow:0 0 0 14px rgba(247,201,72,.18),0 14px 32px rgba(211,47,47,.65),inset 0 -6px 0 rgba(0,0,0,.2)}
-}
-.buzzer[data-state="success"]{
-  opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));
-  color:var(--cream);pointer-events:none;transform:scale(1.04);
-  box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);
-  animation:pop 220ms cubic-bezier(.2,1.4,.4,1);
-}
+.buzzer[data-state="disabled"]{opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96)}
+.buzzer[data-state="armed"]{opacity:1;background:radial-gradient(circle at 30% 25%,#E53935,var(--red-bright) 60%,var(--red-deep));color:var(--cream);cursor:pointer;transform:scale(1);box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2)}50%{box-shadow:0 0 0 14px rgba(247,201,72,.18),0 14px 32px rgba(211,47,47,.65),inset 0 -6px 0 rgba(0,0,0,.2)}}
+.buzzer[data-state="success"]{opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));color:var(--cream);pointer-events:none;transform:scale(1.04);box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);animation:pop 220ms cubic-bezier(.2,1.4,.4,1)}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
-.buzzer[data-state="locked"]{
-  opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;
-  border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);
-  box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96);
-}
+.buzzer[data-state="locked"]{opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96)}
 
 /* 主持人面板 */
 .host-panel{display:grid;grid-template-columns:1fr;gap:12px}
@@ -152,7 +130,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
   border:1px solid var(--gold);font-weight:700;font-size:18px;
   min-height:78px;display:flex;align-items:center;justify-content:center;
 }
-.status-text{text-align:center;font-size:14px;opacity:.85;margin-top:6px}
+.status-text{text-align:center;font-size:14px;opacity:.85;margin-top:25px}
 .hidden{display:none!important}
 .close-room-btn{
   background:transparent;border:1px solid rgba(255,244,222,.2);color:rgba(255,244,222,.7);
@@ -167,10 +145,9 @@ input::placeholder{color:rgba(255,244,222,.5)}
 </head>
 <body>
 <div class="wrap">
-  <div class="title">搶答制</div>
+  <div class="title">搶答掣</div>
   <div class="subtitle">★ FATMAN FAN CLUB ★</div>
 
-  <!-- 首頁：加入房間在上、開新房間在下 -->
   <div id="home">
     <div class="collage">
       <label>房間代碼（3 位數字）</label>
@@ -183,15 +160,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 
   <div id="room" class="hidden">
-    <!-- 房間代碼列：左邊文字、右邊複製 icon -->
-    <div class="collage">
-      <div class="code-row">
-        <div class="label">房間代碼 <span class="code" id="roomCode">---</span></div>
-        <button class="copy-icon" id="shareFab" title="複製連結">🔗</button>
-      </div>
-    </div>
-
-    <!-- 玩家端：搶答按鈕置頂最大 -->
     <div id="playerArea">
       <div class="buzzer-wrap">
         <button class="buzzer" id="buzzer" data-state="disabled">等待開始</button>
@@ -199,7 +167,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
       <div class="status-text" id="statusText"></div>
     </div>
 
-    <!-- 主持人面板：只留開始搶答 / 重設 -->
     <div class="collage hidden" id="hostPanel">
       <div class="winner-banner hidden" id="winnerBanner"></div>
       <div class="host-panel">
@@ -208,18 +175,23 @@ input::placeholder{color:rgba(255,244,222,.5)}
       </div>
     </div>
 
-    <!-- 玩家名單 -->
     <div class="collage">
       <div style="font-size:13px;opacity:.8;margin-bottom:10px">玩家名單</div>
       <div id="playerList"></div>
     </div>
 
-    <!-- 關閉房間：低調 -->
     <button class="btn close-room-btn hidden" id="closeRoomBtn">關閉房間</button>
+
+    <!-- 房間代碼置底 -->
+    <div class="collage" style="margin-top:16px">
+      <div class="code-row">
+        <div class="label">房間代碼 <span class="code" id="roomCode">---</span></div>
+        <button class="copy-icon" id="shareFab" title="複製連結">🔗</button>
+      </div>
+    </div>
   </div>
 </div>
 
-<!-- 暱稱 modal -->
 <div class="modal-back hidden" id="nickModal">
   <div class="modal">
     <h3>輸入你的暱稱</h3>
@@ -228,7 +200,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
-<!-- 玩家設定 modal -->
 <div class="modal-back hidden" id="playerModal">
   <div class="modal">
     <h3 id="playerModalTitle">玩家設定</h3>
@@ -238,7 +209,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
-<!-- 分享 modal -->
 <div class="modal-back hidden" id="shareModal">
   <div class="modal">
     <h3>分享房間</h3>
@@ -274,6 +244,7 @@ let currentState = "LOBBY", hostToken = null, winner = null;
 let players = {};
 let pendingAction = null;
 let selectedPlayerToken = null;
+let myPlayerUnsub = null;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -323,6 +294,14 @@ function enterRoom(){
   set(meRef, { nick: myNick, online: true });
   onDisconnect(meRef).update({ online: false });
 
+  // 監聽自己被踢出
+  myPlayerUnsub = onValue(meRef, snap => {
+    if (!snap.exists()){
+      alert("你已被主持人移出房間");
+      location.href = location.pathname;
+    }
+  });
+
   onValue(playersRef, snap => {
     players = snap.val() || {};
     renderPlayers();
@@ -338,7 +317,7 @@ function enterRoom(){
   });
 }
 
-/* 主持人固定排最頂 */
+/* 主持人固定最頂，所有人可見主持人 tag，(我) tag */
 function renderPlayers(){
   const list = $("playerList");
   list.innerHTML = "";
@@ -351,9 +330,11 @@ function renderPlayers(){
   entries.forEach(([token, p]) => {
     const row = document.createElement("div");
     row.className = "player-row" + (token === hostToken ? " host" : "");
+    const isMe = token === myToken;
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
       <span class="name">${p.nick || "玩家"}</span>
+      ${isMe ? '<span class="me-tag">我</span>' : ""}
       ${token === hostToken ? '<span class="host-tag">主持人</span>' : ""}
       ${isHost && token !== myToken ? `<button class="gear" data-token="${token}">⚙️</button>` : ""}
     `;
@@ -370,11 +351,19 @@ function openPlayerModal(token){
   $("playerModal").classList.remove("hidden");
 }
 $("cancelPlayerModal").onclick = () => $("playerModal").classList.add("hidden");
+
+/* 修正轉移主持人：用 update 直接寫 hostToken */
 $("makeHostBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
-  await update(ref(db, "rooms/"+roomCode), { hostToken: selectedPlayerToken });
-  $("playerModal").classList.add("hidden");
+  try {
+    await update(ref(db, "rooms/"+roomCode), { hostToken: selectedPlayerToken });
+    $("playerModal").classList.add("hidden");
+  } catch(e){
+    console.error(e);
+    alert("轉移失敗：" + e.message);
+  }
 };
+
 $("kickBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
   await remove(ref(db, "rooms/"+roomCode+"/players/"+selectedPlayerToken));
@@ -391,14 +380,15 @@ function render(){
   if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
   else banner.classList.add("hidden");
 
-  $("startBuzzBtn").disabled = currentState !== "WAITING";
+  // 主持人隨時可開始搶答（非 ARMED 時可按）
+  $("startBuzzBtn").disabled = currentState === "ARMED";
   $("resetBtn").disabled = currentState !== "LOCKED";
 
   if (!isHost){
     const b = $("buzzer");
     if (currentState === "LOBBY" || currentState === "WAITING"){
       b.dataset.state = "disabled"; b.textContent = "等待開始";
-      $("statusText").textContent = currentState === "LOBBY" ? "等待主持人開始遊戲" : "等待主持人開放搶答";
+      $("statusText").textContent = currentState === "LOBBY" ? "等候主持人開始遊戲" : "等候主持人開放搶答";
     } else if (currentState === "ARMED"){
       b.dataset.state = "armed"; b.textContent = "搶答！";
       $("statusText").textContent = "快按！";
