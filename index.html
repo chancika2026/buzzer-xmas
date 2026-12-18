@@ -120,7 +120,7 @@ input::placeholder{color:rgba(255,244,222,.5)}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
 .buzzer[data-state="locked"]{opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96)}
 
-/* 彩帶 emoji：放大 2.5 倍、灑出按鈕以外 */
+/* 彩帶 emoji */
 .confetti-emoji{
   position:absolute;left:50%;top:50%;
   pointer-events:none;
@@ -139,36 +139,47 @@ input::placeholder{color:rgba(255,244,222,.5)}
   }
 }
 
-/* 表情心情列 */
-.reaction-row{
-  display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
-  margin:8px 0 4px;
+/* Emoji section：獨立框，兩行每行 4 個 */
+.emoji-grid{
+  display:grid;
+  grid-template-columns:repeat(4, 1fr);
+  gap:10px;
 }
 .reaction-btn{
-  font-size:26px;line-height:1;
-  padding:10px 12px;border-radius:14px;
+  font-size:28px;line-height:1;
+  padding:14px 0;border-radius:16px;
   border:1px solid rgba(255,244,222,.2);
   background:rgba(255,244,222,.10);
   cursor:pointer;transition:transform .12s ease;
+  display:flex;align-items:center;justify-content:center;
 }
 .reaction-btn:active{transform:scale(.9)}
 
-/* 背景大型表情 300% 25% 透明 */
+/* 背景大型表情：由底部升起、300%→100%、透明度 40%→0% */
 .bg-reaction{
   position:fixed;
-  left:50%;top:50%;
+  left:50%;
+  bottom:-10vh;
   font-size:300%;
-  opacity:.25;
+  opacity:.4;
   pointer-events:none;
   z-index:0;
-  transform:translate(-50%,-50%) scale(1);
-  animation:bg-reaction-pop 1600ms ease-out forwards;
+  transform:translateX(-50%);
+  animation:bg-reaction-rise 1800ms ease-out forwards;
 }
-@keyframes bg-reaction-pop{
-  0%{opacity:0; transform:translate(-50%,-50%) scale(.6);}
-  15%{opacity:.25; transform:translate(-50%,-50%) scale(3);}
-  70%{opacity:.25; transform:translate(-50%,-50%) scale(3);}
-  100%{opacity:0; transform:translate(-50%,-50%) scale(3.4);}
+@keyframes bg-reaction-rise{
+  0%{
+    opacity:.4;
+    transform:translateX(-50%) translateY(0) scale(3);
+  }
+  70%{
+    opacity:.15;
+    transform:translateX(-50%) translateY(-85vh) scale(1.4);
+  }
+  100%{
+    opacity:0;
+    transform:translateX(-50%) translateY(-110vh) scale(1);
+  }
 }
 
 .host-panel{display:grid;grid-template-columns:1fr;gap:12px}
@@ -236,9 +247,12 @@ input::placeholder{color:rgba(255,244,222,.5)}
     <div class="collage">
       <div style="font-size:13px;opacity:.8;margin-bottom:10px">玩家名單</div>
       <div id="playerList"></div>
+    </div>
 
-      <!-- 實時表情心情 -->
-      <div class="reaction-row" id="reactionRow">
+    <!-- Emoji section 獨立框起 -->
+    <div class="collage">
+      <div style="font-size:13px;opacity:.8;margin-bottom:10px">即時心情</div>
+      <div class="emoji-grid" id="reactionRow">
         <button class="reaction-btn" data-emoji="🫠">🫠</button>
         <button class="reaction-btn" data-emoji="❤️">❤️</button>
         <button class="reaction-btn" data-emoji="🎄">🎄</button>
@@ -326,23 +340,22 @@ function spawnConfetti(){
     el.className = "confetti-emoji";
     el.textContent = CONFETTI_EMOJIS[Math.floor(Math.random() * CONFETTI_EMOJIS.length)];
     const angle = (Math.PI * 2 * i) / 5 + (Math.random() * 0.6 - 0.3);
-    const dist = 160 + Math.random() * 80; // 更大範圍，灑出按鈕外
+    const dist = 160 + Math.random() * 80;
     el.style.setProperty("--dx", Math.cos(angle) * dist + "px");
     el.style.setProperty("--dy", Math.sin(angle) * dist + "px");
     el.style.setProperty("--rot", (Math.random() * 360 - 180) + "deg");
-    el.style.fontSize = (40 + Math.random() * 15) + "px"; // 2.5 倍
+    el.style.fontSize = (40 + Math.random() * 15) + "px";
     wrap.appendChild(el);
     setTimeout(() => el.remove(), 1200);
   }
 }
 
-/* 背景大型表情 */
 function spawnBgReaction(emoji){
   const el = document.createElement("div");
   el.className = "bg-reaction";
   el.textContent = emoji;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1700);
+  setTimeout(() => el.remove(), 1900);
 }
 
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
@@ -412,7 +425,6 @@ function enterRoom(){
     renderPlayers();
     render();
 
-    // 同步背景表情
     if (data.reaction && data.reaction.emoji && data.reaction.ts){
       if (data.reaction.ts !== window._lastReactionTs){
         window._lastReactionTs = data.reaction.ts;
@@ -556,11 +568,10 @@ $("buzzer").onclick = async () => {
   });
 };
 
-/* 表情心情按鈕：寫入 Firebase，全部人同步顯示 */
 $("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
   btn.onclick = () => {
     const emoji = btn.dataset.emoji;
-    spawnBgReaction(emoji); // 自己立刻看到
+    spawnBgReaction(emoji);
     update(roomRef, { reaction: { emoji, ts: Date.now() } });
   };
 });
