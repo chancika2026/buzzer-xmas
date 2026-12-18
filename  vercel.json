@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/socket", "destination": "/api/socket" }
+  ],
+  "functions": {
+    "api/socket.js": {
+      "maxDuration": 300
+    }
+  }
+}

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>搶答制 · Christmas Edition</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,700&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --red:#9B1B1B; --red-deep:#6E0F0F; --red-bright:#D32F2F;
+  --green:#1E5B3A; --green-deep:#0E3B24;
+  --cream:#FFF4DE; --gold:#F7C948; --snow:#F7F3EA;
+  --ink:#2A0A0A; --gray:#8C8C8C;
+  --buzzer:min(74vw,320px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:"Noto Sans TC",sans-serif;color:var(--cream)}
+body{
+  background:
+    radial-gradient(120% 80% at 50% 0%, #C62828 0%, var(--red) 35%, var(--red-deep) 100%),
+    var(--red-deep);
+  min-height:100dvh;overflow-x:hidden;
+}
+/* 飄雪與星芒背景 */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, #fff8 50%, transparent 51%),
+    radial-gradient(2px 2px at 70% 20%, #fff6 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 40% 70%, #fff7 50%, transparent 51%),
+    radial-gradient(2px 2px at 85% 60%, #fff5 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 10% 80%, #fff6 50%, transparent 51%);
+  animation:snow 12s linear infinite;
+}
+@keyframes snow{from{transform:translateY(-10px)}to{transform:translateY(30px)}}
+
+.wrap{max-width:520px;margin:0 auto;padding:24px 20px 40px;position:relative;z-index:1}
+.title{
+  font-family:"Playfair Display",serif;font-style:italic;
+  font-size:clamp(34px,10vw,52px);line-height:1.05;text-align:center;
+  color:var(--cream);text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 30px rgba(247,201,72,.35);
+  margin:8px 0 4px;
+}
+.subtitle{text-align:center;font-size:13px;letter-spacing:2px;opacity:.85;margin-bottom:24px}
+
+/* 拼貼卡片 */
+.collage{
+  background:linear-gradient(160deg, rgba(255,244,222,.12), rgba(255,244,222,.04));
+  border:1.5px solid rgba(255,244,222,.25);
+  border-radius:22px;padding:18px;margin-bottom:16px;
+  box-shadow:0 12px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.12);
+  backdrop-filter:blur(4px);
+  position:relative;
+}
+.collage::after{
+  content:"";position:absolute;inset:-6px;border-radius:26px;
+  border:1px dashed rgba(247,201,72,.25);pointer-events:none;
+}
+label{display:block;font-size:13px;opacity:.8;margin:8px 0 6px}
+input{
+  width:100%;padding:14px 16px;border-radius:14px;border:none;
+  background:rgba(255,244,222,.12);color:var(--cream);font-size:16px;
+  outline:none;border:1px solid rgba(255,244,222,.25);
+}
+input::placeholder{color:rgba(255,244,222,.5)}
+.btn{
+  display:block;width:100%;padding:15px;border-radius:16px;border:none;
+  font-size:16px;font-weight:900;cursor:pointer;margin-top:12px;
+  background:linear-gradient(180deg,#F7C948,#E0A800);
+  color:#4A1A1A;box-shadow:0 8px 20px rgba(247,201,72,.35), inset 0 -3px 0 rgba(0,0,0,.15);
+  transition:transform .12s ease;
+}
+.btn:active{transform:scale(.97)}
+.btn.secondary{background:linear-gradient(180deg,#3D7A5A,#1E5B3A);color:var(--cream);box-shadow:0 8px 20px rgba(30,91,58,.5), inset 0 -3px 0 rgba(0,0,0,.25)}
+.btn.ghost{background:transparent;border:1px solid rgba(255,244,222,.3);color:var(--cream);box-shadow:none}
+.btn.danger{background:linear-gradient(180deg,#D32F2F,#8E1B1B);color:var(--cream)}
+
+/* 房間代碼 */
+.code-badge{
+  display:inline-block;padding:6px 14px;border-radius:999px;
+  background:var(--cream);color:var(--red-deep);font-weight:900;letter-spacing:3px;font-size:18px;
+}
+
+/* 玩家列表 */
+.players{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;
+  background:rgba(255,244,222,.12);border:1px solid rgba(255,244,222,.2);font-size:14px;
+}
+.chip.host{background:rgba(247,201,72,.25);border-color:var(--gold)}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:#5CD65C}
+.chip .dot.off{background:#8C8C8C}
+
+/* 搶答按鈕四態 */
+.buzzer-wrap{display:flex;justify-content:center;margin:26px 0}
+.buzzer{
+  width:var(--buzzer);height:var(--buzzer);border-radius:50%;
+  border:8px solid var(--gold);font-family:"Noto Sans TC",sans-serif;
+  font-size:clamp(22px,7vw,36px);font-weight:900;cursor:pointer;
+  transition:all 120ms ease-out;user-select:none;
+  display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
+}
+.buzzer[data-state="disabled"]{
+  opacity:.30;background:#8C8C8C;color:var(--snow);border-color:#8C8C8C;
+  cursor:not-allowed;filter:grayscale(.6);pointer-events:none;transform:scale(.96);
+}
+.buzzer[data-state="armed"]{
+  opacity:1;background:radial-gradient(circle at 30% 25%,#E53935,var(--red-bright) 60%,var(--red-deep));
+  color:var(--cream);cursor:pointer;transform:scale(1);
+  box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2);
+  animation:pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 6px rgba(247,201,72,.35),0 12px 28px rgba(211,47,47,.55),inset 0 -6px 0 rgba(0,0,0,.2)}
+  50%{box-shadow:0 0 0 14px rgba(247,201,72,.18),0 14px 32px rgba(211,47,47,.65),inset 0 -6px 0 rgba(0,0,0,.2)}
+}
+.buzzer[data-state="success"]{
+  opacity:1;background:radial-gradient(circle at 30% 25%,#43A047,var(--green) 60%,var(--green-deep));
+  color:var(--cream);pointer-events:none;transform:scale(1.04);
+  box-shadow:0 0 0 10px rgba(247,201,72,.45),0 14px 34px rgba(30,91,58,.6),inset 0 -6px 0 rgba(0,0,0,.2);
+  animation:pop 220ms cubic-bezier(.2,1.4,.4,1);
+}
+@keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
+.buzzer[data-state="locked"]{
+  opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;
+  border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96);
+}
+
+/* 主持人面板 */
+.host-panel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.host-panel .btn{grid-column:span 1;margin-top:0}
+.host-panel .full{grid-column:span 2}
+.winner-banner{
+  text-align:center;padding:14px;border-radius:16px;margin-bottom:12px;
+  background:linear-gradient(180deg,rgba(247,201,72,.25),rgba(247,201,72,.08));
+  border:1px solid var(--gold);font-weight:900;font-size:18px;
+}
+.status-text{text-align:center;font-size:14px;opacity:.85;margin-top:6px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="title">搶答制</div>
+  <div class="subtitle">★ CHRISTMAS BUZZER EDITION ★</div>
+
+  <!-- 首頁 -->
+  <div id="home">
+    <div class="collage">
+      <label>你的暱稱</label>
+      <input id="nickInput" maxlength="12" placeholder="輸入暱稱" />
+      <button class="btn" id="createBtn">開新房間</button>
+    </div>
+    <div class="collage">
+      <label>房間代碼</label>
+      <input id="codeInput" maxlength="6" placeholder="例如 ABCD2" style="text-transform:uppercase" />
+      <button class="btn secondary" id="joinBtn">加入房間</button>
+    </div>
+  </div>
+
+  <!-- 房間 -->
+  <div id="room" class="hidden">
+    <div class="collage" style="text-align:center">
+      <div style="font-size:13px;opacity:.8;margin-bottom:6px">房間代碼</div>
+      <div class="code-badge" id="roomCode">-----</div>
+      <button class="btn ghost" id="copyLinkBtn" style="margin-top:12px">複製分享連結</button>
+    </div>
+
+    <div class="collage">
+      <div style="font-size:13px;opacity:.8;margin-bottom:8px">玩家名單</div>
+      <div class="players" id="playerList"></div>
+    </div>
+
+    <!-- 主持人面板 -->
+    <div class="collage hidden" id="hostPanel">
+      <div class="winner-banner hidden" id="winnerBanner"></div>
+      <div class="host-panel">
+        <button class="btn full" id="startGameBtn">開始遊戲</button>
+        <button class="btn secondary full" id="startBuzzBtn">開始搶答</button>
+        <button class="btn ghost" id="resetBtn">重設</button>
+        <button class="btn ghost" id="backLobbyBtn">回到等人加入</button>
+        <button class="btn danger full" id="closeRoomBtn">關閉房間</button>
+      </div>
+    </div>
+
+    <!-- 玩家按鈕 -->
+    <div id="playerArea">
+      <div class="buzzer-wrap">
+        <button class="buzzer" id="buzzer" data-state="disabled">等待開始</button>
+      </div>
+      <div class="status-text" id="statusText"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/socket";
+let ws, myToken = localStorage.getItem("buzzerToken") || null;
+let roomCode = null, myNick = null, isHost = false, currentState = "LOBBY", winner = null;
+
+function $(id){ return document.getElementById(id); }
+
+function connect(){
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    if (roomCode && myToken) send({ type:"join", code:roomCode, token:myToken, nick:myNick });
+  };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    handle(msg);
+  };
+  ws.onclose = () => setTimeout(connect, 1500); // 300 秒斷線自動重連
+}
+function send(obj){ if(ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function handle(msg){
+  if (msg.type === "joined"){
+    myToken = msg.token; localStorage.setItem("buzzerToken", myToken);
+    roomCode = msg.code;
+    $("home").classList.add("hidden");
+    $("room").classList.remove("hidden");
+    $("roomCode").textContent = roomCode;
+  }
+  if (msg.type === "state"){
+    currentState = msg.state; winner = msg.winner;
+    isHost = msg.hostToken === myToken;
+    render(msg);
+  }
+  if (msg.type === "kicked"){ alert("你已被主持人移出房間"); location.reload(); }
+  if (msg.type === "closed"){ alert("房間已關閉"); location.reload(); }
+  if (msg.type === "error"){ alert(msg.message); }
+}
+
+function render(msg){
+  // 玩家名單
+  const list = $("playerList"); list.innerHTML = "";
+  msg.players.forEach(p => {
+    const chip = document.createElement("div");
+    chip.className = "chip" + (p.isHost ? " host" : "");
+    chip.innerHTML = `<span class="dot ${p.online?'':'off'}"></span>${p.nick}${p.isHost?' 👑':''}`;
+    list.appendChild(chip);
+  });
+
+  // 主持人面板
+  $("hostPanel").classList.toggle("hidden", !isHost);
+  $("playerArea").classList.toggle("hidden", isHost);
+  const banner = $("winnerBanner");
+  if (winner){ banner.classList.remove("hidden"); banner.textContent = `🎉 ${winner} 搶答成功！`; }
+  else banner.classList.add("hidden");
+
+  // 主持人按鈕狀態
+  $("startGameBtn").disabled = currentState !== "LOBBY";
+  $("startBuzzBtn").disabled = currentState !== "WAITING";
+  $("resetBtn").disabled = currentState !== "LOCKED";
+  $("backLobbyBtn").disabled = currentState === "LOBBY";
+
+  // 玩家按鈕四態
+  if (!isHost){
+    const b = $("buzzer");
+    if (currentState === "LOBBY" || currentState === "WAITING"){
+      b.dataset.state = "disabled"; b.textContent = "等待開始";
+      $("statusText").textContent = currentState === "LOBBY" ? "等待主持人開始遊戲" : "等待主持人開放搶答";
+    } else if (currentState === "ARMED"){
+      b.dataset.state = "armed"; b.textContent = "搶答！";
+      $("statusText").textContent = "快按！";
+    } else if (currentState === "LOCKED"){
+      const me = msg.players.find(p => p.token === myToken);
+      if (winner && me && winner === me.nick){
+        b.dataset.state = "success"; b.textContent = "你搶答成功！";
+      } else {
+        b.dataset.state = "locked"; b.textContent = "已被搶答";
+      }
+      $("statusText").textContent = `本題由 ${winner} 搶答成功`;
+    }
+  }
+}
+
+// 首頁按鈕
+$("createBtn").onclick = () => {
+  myNick = $("nickInput").value.trim(); if(!myNick) return alert("請輸入暱稱");
+  roomCode = Math.random().toString(36).slice(2,7).toUpperCase();
+  localStorage.setItem("buzzerToken", "");
+  myToken = null; connect();
+  setTimeout(() => send({ type:"join", code:roomCode, token:null, nick:myNick }), 300);
+};
+$("joinBtn").onclick = () => {
+  myNick = $("nickInput").value.trim(); if(!myNick) return alert("請輸入暱稱");
+  roomCode = $("codeInput").value.trim().toUpperCase(); if(!roomCode) return alert("請輸入房間代碼");
+  connect();
+  setTimeout(() => send({ type:"join", code:roomCode, token:localStorage.getItem("buzzerToken") || null, nick:myNick }), 300);
+};
+$("copyLinkBtn").onclick = () => {
+  const url = location.origin + "/?room=" + roomCode;
+  navigator.clipboard.writeText(url).then(()=>alert("已複製連結"));
+};
+$("buzzer").onclick = () => send({ type:"buzz" });
+$("startGameBtn").onclick = () => send({ type:"startGame" });
+$("startBuzzBtn").onclick = () => send({ type:"startBuzz" });
+$("resetBtn").onclick = () => send({ type:"reset" });
+$("backLobbyBtn").onclick = () => send({ type:"backToLobby" });
+$("closeRoomBtn").onclick = () => { if(confirm("確定關閉房間？")) send({ type:"closeRoom" }); };
+
+// 從連結自動帶入房間代碼
+const params = new URLSearchParams(location.search);
+if (params.get("room")) $("codeInput").value = params.get("room").toUpperCase();
+
+connect();
+</script>
+</body>
+</html>
