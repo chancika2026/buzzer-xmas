@@ -76,7 +76,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .btn.danger{background:linear-gradient(180deg,#D32F2F,#8E1B1B);color:var(--cream)}
 .btn:disabled{opacity:.35;pointer-events:none}
 
-/* 房間代碼列 */
 .code-row{display:flex;align-items:center;justify-content:space-between;padding:6px 4px}
 .code-row .label{font-size:13px;opacity:.85}
 .code-row .code{font-weight:900;letter-spacing:4px;font-size:20px;color:var(--cream)}
@@ -86,12 +85,11 @@ input::placeholder{color:rgba(255,244,222,.5)}
   display:flex;align-items:center;justify-content:center;cursor:pointer;
 }
 
-/* 玩家列表 */
+/* 玩家列表：主持人不再有黃框黃底，只保留 tag */
 .player-row{
   display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;
   background:rgba(255,244,222,.10);border:1px solid rgba(255,244,222,.16);margin-bottom:8px;
 }
-.player-row.host{background:rgba(247,201,72,.20);border-color:var(--gold)}
 .player-row .dot{width:9px;height:9px;border-radius:50%;background:#5CD65C;flex:0 0 auto}
 .player-row .dot.off{background:#8C8C8C}
 .player-row .name{flex:1;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -105,12 +103,12 @@ input::placeholder{color:rgba(255,244,222,.5)}
 }
 .player-row .gear{background:none;border:none;color:var(--cream);font-size:18px;cursor:pointer;padding:4px 8px;opacity:.85}
 
-/* 搶答按鈕 */
+/* 搶答按鈕 weight 700 */
 .buzzer-wrap{display:flex;justify-content:center;margin:18px 0 8px}
 .buzzer{
   width:var(--buzzer);height:var(--buzzer);border-radius:50%;
   border:8px solid var(--gold);font-family:var(--font);
-  font-size:clamp(22px,7vw,36px);font-weight:550;cursor:pointer;
+  font-size:clamp(22px,7vw,36px);font-weight:700;cursor:pointer;
   transition:all 120ms ease-out;user-select:none;
   display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
 }
@@ -121,7 +119,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1.04)}}
 .buzzer[data-state="locked"]{opacity:.55;background:linear-gradient(180deg,#BDBDBD,#757575);color:#ECEFF1;border-color:#9E9E9E;pointer-events:none;filter:grayscale(.85) brightness(.9);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);transform:scale(.96)}
 
-/* 主持人面板 */
 .host-panel{display:grid;grid-template-columns:1fr;gap:12px}
 .host-panel .btn{margin-top:0}
 .winner-banner{
@@ -136,8 +133,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   background:transparent;border:1px solid rgba(255,244,222,.2);color:rgba(255,244,222,.7);
   box-shadow:none;font-weight:400;font-size:14px;padding:14px;
 }
-
-/* 玩家區底部 25px gap，確保 status text 與名單間距 */
 #playerArea{margin-bottom:25px}
 
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
@@ -145,7 +140,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .modal h3{margin:0 0 12px;font-size:18px}
 .modal .btn{margin-top:10px}
 
-/* 已複製 toast */
 .toast{
   position:fixed;left:50%;bottom:40px;transform:translateX(-50%);
   background:rgba(0,0,0,.75);color:#fff;padding:12px 22px;border-radius:999px;
@@ -247,7 +241,6 @@ let currentState = "LOBBY", hostToken = null, winner = null;
 let players = {};
 let pendingAction = null;
 let selectedPlayerToken = null;
-let myPlayerUnsub = null;
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function genCode(){ return String(Math.floor(Math.random()*1000)).padStart(3,"0"); }
@@ -305,7 +298,7 @@ function enterRoom(){
   set(meRef, { nick: myNick, online: true });
   onDisconnect(meRef).update({ online: false });
 
-  myPlayerUnsub = onValue(meRef, snap => {
+  onValue(meRef, snap => {
     if (!snap.exists()){
       alert("你已被主持人移出房間");
       location.href = location.pathname;
@@ -316,6 +309,8 @@ function enterRoom(){
     players = snap.val() || {};
     renderPlayers();
     render();
+    // 主持人離線 → 隨機任命在線玩家
+    checkHostOffline();
   });
 
   onValue(roomRef, snap => {
@@ -323,23 +318,43 @@ function enterRoom(){
     currentState = data.state || "LOBBY";
     hostToken = data.hostToken || null;
     winner = data.winner || null;
-    renderPlayers(); // hostToken 到位後重繪，確保主持人 tag 出現
+    renderPlayers();
     render();
   });
 }
 
+/* 主持人離線時，隨機任命一名在線玩家 */
+async function checkHostOffline(){
+  if (!hostToken) return;
+  const host = players[hostToken];
+  if (host && host.online) return;
+  const candidates = Object.entries(players)
+    .filter(([token, p]) => token !== hostToken && p.online)
+    .map(([token]) => token);
+  if (candidates.length === 0) return;
+  const newHost = candidates[Math.floor(Math.random() * candidates.length)];
+  try {
+    await update(ref(db, "rooms/"+roomCode), { hostToken: newHost });
+  } catch(e){ console.error(e); }
+}
+
+/* 排序：主持人第 1、我第 2、其餘依序 */
 function renderPlayers(){
   const list = $("playerList");
   list.innerHTML = "";
   const isHost = hostToken === myToken;
   const entries = Object.entries(players).sort((a, b) => {
-    if (a[0] === hostToken) return -1;
-    if (b[0] === hostToken) return 1;
-    return 0;
+    const [ta] = a, [tb] = b;
+    const rank = (t) => {
+      if (t === hostToken) return 0;
+      if (t === myToken) return 1;
+      return 2;
+    };
+    return rank(ta) - rank(tb);
   });
   entries.forEach(([token, p]) => {
     const row = document.createElement("div");
-    row.className = "player-row" + (token === hostToken ? " host" : "");
+    row.className = "player-row";
     const isMe = token === myToken;
     row.innerHTML = `
       <span class="dot ${p.online ? "" : "off"}"></span>
@@ -429,7 +444,6 @@ $("buzzer").onclick = async () => {
   });
 };
 
-/* 直接複製連結 + toast，不開 modal */
 $("shareFab").onclick = () => {
   const url = location.origin + "/?room=" + roomCode;
   navigator.clipboard.writeText(url).then(()=>showToast("已複製連結"));
