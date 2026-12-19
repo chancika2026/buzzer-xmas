@@ -329,6 +329,14 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 被移出 / 已離開房間 modal -->
+<div class="modal-back hidden" id="leftRoomModal">
+  <div class="modal">
+    <h3 id="leftRoomText">你已離開房間，請重新加入</h3>
+    <button class="btn ghost" id="leftRoomOk">OK</button>
+  </div>
+</div>
+
 <div class="toast" id="toast">已複製連結</div>
 
 <script type="module">
@@ -369,11 +377,14 @@ let noHostTimer = null;
 let showNoHostBox = false;
 let applyHostBusy = false;
 
+let unsubMe = null, unsubRoom = null, unsubPlayers = null;
+let hasLeftRoom = false;
+
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 
-/* ===== 音效：Web Audio 合成，低沉弘大 + 大聲 ===== */
+/* ===== 音效 ===== */
 let audioCtx = null;
 function getAudioCtx(){
   if (!audioCtx){
@@ -383,22 +394,18 @@ function getAudioCtx(){
   if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
   return audioCtx;
 }
-
-// 搶答鍵：低沉弘大「咚—嗶」上升音，帶低八度和聲
 function playBuzzSound(){
   const ctx = getAudioCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const master = ctx.createGain();
-  master.gain.value = 0.9; // 大聲，party 用
+  master.gain.value = 0.9;
   master.connect(ctx.destination);
 
-  // 主音：由低頻快速上揚
   const osc = ctx.createOscillator();
   osc.type = "sawtooth";
   osc.frequency.setValueAtTime(130, now);
   osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
-
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, now);
   g.gain.exponentialRampToValueAtTime(0.9, now + 0.015);
@@ -407,7 +414,6 @@ function playBuzzSound(){
   osc.start(now);
   osc.stop(now + 0.3);
 
-  // 低八度和聲：增加厚度
   const bass = ctx.createOscillator();
   bass.type = "sine";
   bass.frequency.setValueAtTime(65, now);
@@ -420,29 +426,23 @@ function playBuzzSound(){
   bass.start(now);
   bass.stop(now + 0.34);
 }
-
-// 成功音：你提供的 C5→E5→G5→C6 上行和聲版，接同一 AudioContext 並加大音量
 function playSuccessSound(){
   const ctx = getAudioCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-
   const notes = [
     { freq: 523.25, start: 0.00, dur: 0.16 },
     { freq: 659.25, start: 0.14, dur: 0.16 },
     { freq: 783.99, start: 0.28, dur: 0.16 },
     { freq: 1046.50, start: 0.42, dur: 0.45 }
   ];
-
   const master = ctx.createGain();
   master.gain.value = 0.9;
   master.connect(ctx.destination);
-
   notes.forEach((n) => {
     const osc = ctx.createOscillator();
     osc.type = "triangle";
     osc.frequency.setValueAtTime(n.freq, now + n.start);
-
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 5.5;
     const lfoGain = ctx.createGain();
@@ -450,16 +450,13 @@ function playSuccessSound(){
     lfo.connect(lfoGain).connect(osc.frequency);
     lfo.start(now + n.start);
     lfo.stop(now + n.start + n.dur + 0.05);
-
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, now + n.start);
     g.gain.exponentialRampToValueAtTime(0.9, now + n.start + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
-
     osc.connect(g).connect(master);
     osc.start(now + n.start);
     osc.stop(now + n.start + n.dur + 0.02);
-
     const harm = ctx.createOscillator();
     harm.type = "sine";
     harm.frequency.setValueAtTime(n.freq / 2, now + n.start);
@@ -526,6 +523,25 @@ function validPlayers(obj){
   return out;
 }
 
+/* 被移出房間：停止所有監聽、顯示對應訊息、按 OK 回首頁 */
+function forceLeaveRoom(message){
+  if (hasLeftRoom) return;
+  hasLeftRoom = true;
+  clearInterval(cleanupTimer);
+  clearInterval(heartbeatTimer);
+  clearTimeout(noHostTimer);
+  if (unsubMe) { try { unsubMe(); } catch(e){} unsubMe = null; }
+  if (unsubRoom) { try { unsubRoom(); } catch(e){} unsubRoom = null; }
+  if (unsubPlayers) { try { unsubPlayers(); } catch(e){} unsubPlayers = null; }
+
+  $("leftRoomText").textContent = message;
+  $("leftRoomModal").classList.remove("hidden");
+}
+
+$("leftRoomOk").onclick = () => {
+  location.href = location.pathname;
+};
+
 $("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
 $("joinBtn").onclick = () => {
   const code = $("codeInput").value.trim();
@@ -590,6 +606,7 @@ $("nickConfirm").onclick = async () => {
 };
 
 function enterRoom(){
+  hasLeftRoom = false;
   $("home").classList.add("hidden");
   $("room").classList.remove("hidden");
   $("roomCode").textContent = roomCode;
@@ -598,14 +615,26 @@ function enterRoom(){
   playersRef = ref(db, "rooms/"+roomCode+"/players");
 
   const meRef = ref(db, "rooms/"+roomCode+"/players/"+myToken);
-  onValue(meRef, snap => {
+
+  // 監聽自己被移除：區分被踢 / 被清理
+  unsubMe = onValue(meRef, snap => {
     if (!snap.exists()){
-      alert("你已被主持人移出房間");
-      location.href = location.pathname;
+      if (hasLeftRoom) return;
+      // 若 kickedByHost 標記存在（由主持人踢出時寫入），顯示被踢訊息；否則顯示已離開
+      get(ref(db, "rooms/"+roomCode+"/kickedByHost/"+myToken)).then(kSnap => {
+        if (kSnap.exists()){
+          forceLeaveRoom("你已被主持人移出房間");
+          remove(ref(db, "rooms/"+roomCode+"/kickedByHost/"+myToken));
+        } else {
+          forceLeaveRoom("你已離開房間，請重新加入");
+        }
+      }).catch(()=>{
+        forceLeaveRoom("你已離開房間，請重新加入");
+      });
     }
   });
 
-  onValue(playersRef, snap => {
+  unsubPlayers = onValue(playersRef, snap => {
     players = validPlayers(snap.val());
     playersReady = true;
     renderPlayers();
@@ -613,9 +642,12 @@ function enterRoom(){
     startCleanupLoop();
   });
 
-  onValue(roomRef, snap => {
+  unsubRoom = onValue(roomRef, snap => {
     const data = snap.val();
-    if (!data) return;
+    if (!data){
+      if (!hasLeftRoom) forceLeaveRoom("房間已關閉");
+      return;
+    }
     roomReady = true;
     currentState = data.state || "LOBBY";
     hostToken = data.hostToken || null;
@@ -657,7 +689,8 @@ function enterRoom(){
   });
 
   setTimeout(() => {
-    onDisconnect(meRef).update({ online: false });
+    const meRef2 = ref(db, "rooms/"+roomCode+"/players/"+myToken);
+    onDisconnect(meRef2).update({ online: false, offlineAt: serverTimestamp() });
     if (hostToken === myToken){
       onDisconnect(ref(db, "rooms/"+roomCode+"/hostOffline")).set(true);
     }
@@ -668,7 +701,7 @@ function enterRoom(){
 function startHeartbeat(){
   clearInterval(heartbeatTimer);
   heartbeatTimer = setInterval(async () => {
-    if (!roomCode || !myToken) return;
+    if (!roomCode || !myToken || hasLeftRoom) return;
     try {
       await update(ref(db, "rooms/"+roomCode+"/players/"+myToken), {
         online: true,
@@ -681,14 +714,11 @@ function startHeartbeat(){
 function startCleanupLoop(){
   clearInterval(cleanupTimer);
   cleanupTimer = setInterval(async () => {
-    if (!roomCode) return;
-    const now = Date.now();
+    if (!roomCode || hasLeftRoom) return;
     const snap = await get(playersRef);
     const list = validPlayers(snap.val());
     for (const [token, p] of Object.entries(list)){
-      const seen = p.lastSeen || p.joinedAt || 0;
-      const stale = p.online === false && (now - seen > OFFLINE_REMOVE_MS);
-      if (stale){
+      if (p.online === false && p.offlineAt && (Date.now() - p.offlineAt > OFFLINE_REMOVE_MS)){
         if (token === hostToken){
           await update(roomRef, { hostOffline: true });
         }
@@ -798,6 +828,8 @@ $("makeHostBtn").onclick = async () => {
 
 $("kickBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
+  // 先寫 kickedByHost 標記，再移除玩家
+  await set(ref(db, "rooms/"+roomCode+"/kickedByHost/"+selectedPlayerToken), true);
   await remove(ref(db, "rooms/"+roomCode+"/players/"+selectedPlayerToken));
   $("playerModal").classList.add("hidden");
 };
@@ -879,7 +911,6 @@ function render(){
         }
       } else {
         b.dataset.state = "locked"; b.textContent = "已被搶答";
-        // 搶答不成功的人不需要有聲
       }
       $("statusText").textContent = `本題由 ${winner} 搶答成功`;
     }
@@ -892,6 +923,9 @@ $("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
 
 $("leaveBtn").onclick = async () => {
   if (!confirm("確定離開房間？")) return;
+  hasLeftRoom = true;
+  clearInterval(cleanupTimer);
+  clearInterval(heartbeatTimer);
   try {
     const remaining = Object.entries(players)
       .filter(([token, p]) => token !== myToken && p.online === true)
@@ -917,10 +951,23 @@ $("leaveBtn").onclick = async () => {
   location.href = location.pathname;
 };
 
+/* 搶答前先驗證我仍在名單中 */
 $("buzzer").onclick = async () => {
   if (currentState !== "ARMED") return;
   if (myToken === hostToken) return;
-  playBuzzSound(); // 按下立即播低沉弘大搶答聲
+
+  // 先驗證 meRef 存在
+  try {
+    const meSnap = await get(ref(db, "rooms/"+roomCode+"/players/"+myToken));
+    if (!meSnap.exists()){
+      forceLeaveRoom("你已離開房間，請重新加入");
+      return;
+    }
+  } catch(e){
+    return;
+  }
+
+  playBuzzSound();
   await runTransaction(roomRef, (cur) => {
     if (!cur) return cur;
     if (cur.state !== "ARMED") return;
@@ -958,6 +1005,16 @@ document.addEventListener("touchend", e => {
 document.addEventListener("touchmove", e => {
   if (e.touches.length > 1) e.preventDefault();
 }, { passive:false });
+
+/* 回到前景時，再檢查一次自己是否仍在房內 */
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && roomCode && myToken && !hasLeftRoom){
+    try {
+      const meSnap = await get(ref(db, "rooms/"+roomCode+"/players/"+myToken));
+      if (!meSnap.exists()) forceLeaveRoom("你已離開房間，請重新加入");
+    } catch(e){}
+  }
+});
 
 const params = new URLSearchParams(location.search);
 if (params.get("room")) $("codeInput").value = params.get("room");
