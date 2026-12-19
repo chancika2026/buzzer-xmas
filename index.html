@@ -368,48 +368,78 @@ let playersReady = false;
 let noHostTimer = null;
 let showNoHostBox = false;
 let applyHostBusy = false;
+let lastBuzzSignalTs = 0;
 
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 
-/* ===== 音效：Web Audio 合成，不需外部檔案 ===== */
+/* ===== 音效：Web Audio 合成，節目感加強版 ===== */
 let audioCtx = null;
+let masterGain = null;
+let compressor = null;
+
 function getAudioCtx(){
   if (!audioCtx){
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) audioCtx = new AC();
+    if (AC){
+      audioCtx = new AC();
+      compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(20, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.25, audioCtx.currentTime);
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.9, audioCtx.currentTime);
+
+      masterGain.connect(compressor).connect(audioCtx.destination);
+    }
   }
   return audioCtx;
 }
-function playTone(freq, duration, type="square", gainValue=0.12, sweepTo=null){
+
+function playTone(freq, duration, type="square", gainValue=0.35, sweepTo=null, delay=0){
   const ctx = getAudioCtx();
   if (!ctx) return;
   if (ctx.state === "suspended") ctx.resume();
-  const now = ctx.currentTime;
+  const now = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
   if (sweepTo) osc.frequency.exponentialRampToValueAtTime(sweepTo, now + duration);
-  gain.gain.setValueAtTime(gainValue, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(gainValue, now + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  osc.connect(gain).connect(ctx.destination);
+
+  osc.connect(gain).connect(masterGain);
   osc.start(now);
-  osc.stop(now + duration + 0.02);
+  osc.stop(now + duration + 0.03);
 }
+
 function playBuzzSound(){
-  // 搶答按鍵：短促上升「叮」聲
-  playTone(520, 0.08, "square", 0.14, 880);
+  // 搶答鍵：節目感「叮咚」雙音 + 短促上升
+  playTone(880, 0.07, "square", 0.40, 1320);
+  playTone(1320, 0.12, "square", 0.35, 1760, 0.06);
+  playTone(660, 0.05, "sawtooth", 0.18, 880, 0);
 }
+
 function playSuccessSound(){
-  // 成功：兩個音上升
-  playTone(660, 0.09, "triangle", 0.16);
-  setTimeout(()=>playTone(990, 0.14, "triangle", 0.16), 80);
+  // 成功：三連上升 + 高音亮點
+  playTone(660, 0.10, "triangle", 0.42);
+  playTone(880, 0.10, "triangle", 0.42, null, 0.09);
+  playTone(1320, 0.20, "triangle", 0.45, 1760, 0.18);
 }
-function playLockedSound(){
-  // 已被搶答：低音短促
-  playTone(180, 0.12, "sawtooth", 0.10);
+
+/* 搶答不成功不播任何聲音 */
+
+function vibrateOnce(pattern){
+  if (navigator.vibrate){
+    try { navigator.vibrate(pattern); } catch(e){}
+  }
 }
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
@@ -490,7 +520,7 @@ $("nickConfirm").onclick = async () => {
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
       state:"LOBBY", hostToken:myToken, hostOffline:false, winner:null,
-      reaction:{emoji:"", ts:0},
+      reaction:{emoji:"", ts:0}, buzzSignal:{ts:0},
       players: { [myToken]: { nick: myNick, online: true, joinedAt: now } },
       createdAt: now
     });
@@ -510,6 +540,7 @@ $("nickConfirm").onclick = async () => {
         cur.hostOffline = false;
         cur.winner = null;
         cur.reaction = { emoji:"", ts:0 };
+        cur.buzzSignal = { ts:0 };
         cur.players = { [myToken]: { nick: myNick, online: true, joinedAt: now } };
         cur.createdAt = now;
         joinResult = "reset";
@@ -590,6 +621,16 @@ function enterRoom(){
         window._lastReactionTs = data.reaction.ts;
         if (data.reaction.ts !== lastReactionTsLocal){
           spawnBgReaction(data.reaction.emoji);
+        }
+      }
+    }
+
+    // 主持人開始搶答 → 震動所有玩家
+    if (data.buzzSignal && data.buzzSignal.ts){
+      if (data.buzzSignal.ts !== lastBuzzSignalTs){
+        lastBuzzSignalTs = data.buzzSignal.ts;
+        if (data.state === "ARMED"){
+          vibrateOnce([80, 40, 80]);
         }
       }
     }
@@ -818,7 +859,6 @@ function render(){
         }
       } else {
         b.dataset.state = "locked"; b.textContent = "已被搶答";
-        if (lastBuzzerState !== "locked") playLockedSound();
       }
       $("statusText").textContent = `本題由 ${winner} 搶答成功`;
     }
@@ -826,7 +866,11 @@ function render(){
   lastBuzzerState = $("buzzer").dataset.state;
 }
 
-$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
+$("startBuzzBtn").onclick = () => update(roomRef, {
+  state:"ARMED",
+  winner:null,
+  buzzSignal:{ ts: Date.now() }
+});
 $("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
 
 $("leaveBtn").onclick = async () => {
@@ -859,7 +903,7 @@ $("leaveBtn").onclick = async () => {
 $("buzzer").onclick = async () => {
   if (currentState !== "ARMED") return;
   if (myToken === hostToken) return;
-  playBuzzSound(); // 按下立即播搶答聲
+  playBuzzSound();
   await runTransaction(roomRef, (cur) => {
     if (!cur) return cur;
     if (cur.state !== "ARMED") return;
