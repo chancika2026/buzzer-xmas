@@ -79,6 +79,12 @@ input{
   user-select:text;-webkit-user-select:text;
 }
 input::placeholder{color:rgba(255,244,222,.5)}
+input.input-error{border-color:#FF6B6B;box-shadow:0 0 0 2px rgba(255,107,107,.35)}
+.input-hint{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:12px;opacity:.75;margin-top:6px;
+}
+.input-hint .error{color:#FF8A8A;opacity:1;font-weight:700}
 .btn{
   display:block;width:100%;padding:22px 15px;border-radius:18px;border:none;
   font-size:17px;font-weight:700;cursor:pointer;margin-top:14px;
@@ -214,9 +220,17 @@ input::placeholder{color:rgba(255,244,222,.5)}
 .no-host-box .btn{margin-top:0}
 
 .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
-.modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5);text-align:center}
+.modal{background:linear-gradient(160deg,#8E1B1B,#5A0C0C);border:1px solid rgba(247,201,72,.4);border-radius:22px;padding:22px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.5);text-align:center;position:relative}
 .modal h3{margin:0 0 12px;font-size:18px}
 .modal .btn{margin-top:10px}
+
+.modal-close{
+  position:absolute;top:10px;right:12px;
+  width:34px;height:34px;border-radius:50%;
+  border:none;background:rgba(255,244,222,.12);color:var(--cream);
+  font-size:18px;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
 
 .toast{
   position:fixed;left:50%;bottom:40px;transform:translateX(-50%);
@@ -298,10 +312,19 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
+<!-- 暱稱 modal：加 ✕ 關閉 + 字數上限 UI -->
 <div class="modal-back hidden" id="nickModal">
   <div class="modal">
+    <button class="modal-close" id="nickCloseBtn" title="關閉">✕</button>
     <h3>輸入你的暱稱</h3>
-    <input id="nickInput" maxlength="12" placeholder="暱稱" />
+    <input id="nickInput" maxlength="10" placeholder="最多 10 個字" />
+    <div class="input-hint">
+      <span>最多 10 個字</span>
+      <span id="nickCount">0 / 10</span>
+    </div>
+    <div id="nickError" class="input-hint hidden" style="justify-content:center;margin-top:4px">
+      <span class="error">已超出字數（最多 10 字）</span>
+    </div>
     <button class="btn" id="nickConfirm">確認進入</button>
   </div>
 </div>
@@ -329,7 +352,6 @@ input::placeholder{color:rgba(255,244,222,.5)}
   </div>
 </div>
 
-<!-- 被移出 / 已離開房間 modal -->
 <div class="modal-back hidden" id="leftRoomModal">
   <div class="modal">
     <h3 id="leftRoomText">你已離開房間，請重新加入</h3>
@@ -383,6 +405,7 @@ let hasLeftRoom = false;
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
+const NICK_MAX = 10;
 
 /* ===== 音效 ===== */
 let audioCtx = null;
@@ -523,7 +546,6 @@ function validPlayers(obj){
   return out;
 }
 
-/* 被移出房間：停止所有監聽、顯示對應訊息、按 OK 回首頁 */
 function forceLeaveRoom(message){
   if (hasLeftRoom) return;
   hasLeftRoom = true;
@@ -542,17 +564,53 @@ $("leftRoomOk").onclick = () => {
   location.href = location.pathname;
 };
 
-$("createBtn").onclick = () => { pendingAction = "create"; $("nickModal").classList.remove("hidden"); };
+/* 暱稱輸入字數 UI */
+function updateNickCount(){
+  const val = $("nickInput").value;
+  const len = [...val].length;
+  $("nickCount").textContent = `${len} / ${NICK_MAX}`;
+  const over = len > NICK_MAX;
+  $("nickInput").classList.toggle("input-error", over);
+  $("nickError").classList.toggle("hidden", !over);
+  $("nickConfirm").disabled = over || len === 0;
+}
+$("nickInput").addEventListener("input", () => {
+  const val = $("nickInput").value;
+  const len = [...val].length;
+  // 手動截斷超過上限（maxlength 對中文/emoji 有時以 code unit 計，這裡統一用字數）
+  if (len > NICK_MAX){
+    $("nickInput").value = [...val].slice(0, NICK_MAX).join("");
+  }
+  updateNickCount();
+});
+
+/* 暱稱 modal ✕ 關閉 */
+$("nickCloseBtn").onclick = () => {
+  $("nickModal").classList.add("hidden");
+  $("nickInput").value = "";
+  updateNickCount();
+};
+
+$("createBtn").onclick = () => {
+  pendingAction = "create";
+  $("nickInput").value = "";
+  updateNickCount();
+  $("nickModal").classList.remove("hidden");
+};
 $("joinBtn").onclick = () => {
   const code = $("codeInput").value.trim();
   if (!/^\d{3}$/.test(code)) return alert("請輸入 3 位數字房間代碼");
   pendingAction = "join";
+  $("nickInput").value = "";
+  updateNickCount();
   $("nickModal").classList.remove("hidden");
 };
 
 $("nickConfirm").onclick = async () => {
   myNick = $("nickInput").value.trim();
+  const len = [...myNick].length;
   if (!myNick) return alert("請輸入暱稱");
+  if (len > NICK_MAX) return alert(`暱稱最多 ${NICK_MAX} 個字`);
   $("nickModal").classList.add("hidden");
   myToken = genToken();
   const now = Date.now();
@@ -616,11 +674,9 @@ function enterRoom(){
 
   const meRef = ref(db, "rooms/"+roomCode+"/players/"+myToken);
 
-  // 監聽自己被移除：區分被踢 / 被清理
   unsubMe = onValue(meRef, snap => {
     if (!snap.exists()){
       if (hasLeftRoom) return;
-      // 若 kickedByHost 標記存在（由主持人踢出時寫入），顯示被踢訊息；否則顯示已離開
       get(ref(db, "rooms/"+roomCode+"/kickedByHost/"+myToken)).then(kSnap => {
         if (kSnap.exists()){
           forceLeaveRoom("你已被主持人移出房間");
@@ -828,7 +884,6 @@ $("makeHostBtn").onclick = async () => {
 
 $("kickBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
-  // 先寫 kickedByHost 標記，再移除玩家
   await set(ref(db, "rooms/"+roomCode+"/kickedByHost/"+selectedPlayerToken), true);
   await remove(ref(db, "rooms/"+roomCode+"/players/"+selectedPlayerToken));
   $("playerModal").classList.add("hidden");
@@ -951,12 +1006,10 @@ $("leaveBtn").onclick = async () => {
   location.href = location.pathname;
 };
 
-/* 搶答前先驗證我仍在名單中 */
 $("buzzer").onclick = async () => {
   if (currentState !== "ARMED") return;
   if (myToken === hostToken) return;
 
-  // 先驗證 meRef 存在
   try {
     const meSnap = await get(ref(db, "rooms/"+roomCode+"/players/"+myToken));
     if (!meSnap.exists()){
@@ -1006,7 +1059,6 @@ document.addEventListener("touchmove", e => {
   if (e.touches.length > 1) e.preventDefault();
 }, { passive:false });
 
-/* 回到前景時，再檢查一次自己是否仍在房內 */
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "visible" && roomCode && myToken && !hasLeftRoom){
     try {
