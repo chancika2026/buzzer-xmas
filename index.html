@@ -315,7 +315,7 @@ input.input-error{border-color:#FF6B6B;box-shadow:0 0 0 2px rgba(255,107,107,.35
 <div class="modal-back hidden" id="nickModal">
   <div class="modal">
     <button class="modal-close" id="nickCloseBtn" title="關閉">✕</button>
-    <h3>輸入你的暱稱</h3>
+    <h3 id="nickTitle">輸入你的暱稱</h3>
     <input id="nickInput" maxlength="10" placeholder="請輸入" />
     <div class="input-hint">
       <span id="nickCount">0 / 10</span>
@@ -372,6 +372,14 @@ input.input-error{border-color:#FF6B6B;box-shadow:0 0 0 2px rgba(255,107,107,.35
   </div>
 </div>
 
+<!-- 房間已滿，引導回主頁 -->
+<div class="modal-back hidden" id="fullRoomModal">
+  <div class="modal">
+    <h3>房間已滿，無法加入</h3>
+    <button class="btn ghost" id="fullRoomHomeBtn">回到主頁</button>
+  </div>
+</div>
+
 <div class="toast" id="toast">已複製連結</div>
 
 <script type="module">
@@ -421,6 +429,7 @@ const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 const NICK_MAX = 10;
 
+/* ===== 音效 ===== */
 let audioCtx = null;
 function getAudioCtx(){
   if (!audioCtx){
@@ -540,6 +549,11 @@ $("confirmNo").onclick = () => {
   if (confirmResolver) { confirmResolver(false); confirmResolver = null; }
 };
 
+$("fullRoomHomeBtn").onclick = () => {
+  $("fullRoomModal").classList.add("hidden");
+  location.href = location.pathname;
+};
+
 const CONFETTI_EMOJIS = ["🎉","🎄","🎁","⛄","🔔","🍬","🥂","🌟","❄️","🎅","✨","🦌","🎊","🤶","🧦"];
 function spawnConfetti(){
   const wrap = $("buzzerWrap");
@@ -626,20 +640,25 @@ $("nickCloseBtn").onclick = () => {
 
 $("createBtn").onclick = () => {
   pendingAction = "create";
+  $("nickTitle").textContent = "輸入你的暱稱";
   $("nickInput").value = "";
   updateNickCount();
   $("nickModal").classList.remove("hidden");
 };
 $("joinBtn").onclick = async () => {
   const code = $("codeInput").value.trim();
-  if (!/^\d{3}$/.test(code)) return customAlert("請輸入 3 位數字房間代碼");
+  if (!/^\d{3}$/.test(code)) return customAlert("房間不存在");
 
-  // 先檢查房間是否存在（含 TTL / 空房 lazy cleanup），不存在就唔彈暱稱框
   const check = await isRoomAbandoned(code);
   if (!check.exists || check.abandoned) return customAlert("房間不存在");
+  if (check.full){
+    $("fullRoomModal").classList.remove("hidden");
+    return;
+  }
 
   pendingAction = "join";
   roomCode = code;
+  $("nickTitle").textContent = "請輸入暱稱以加入房間";
   $("nickInput").value = "";
   updateNickCount();
   $("nickModal").classList.remove("hidden");
@@ -647,18 +666,18 @@ $("joinBtn").onclick = async () => {
 
 async function isRoomAbandoned(code){
   const snap = await get(ref(db, "rooms/"+code));
-  if (!snap.exists()) return { exists:false, abandoned:false };
+  if (!snap.exists()) return { exists:false, abandoned:false, full:false };
   const data = snap.val() || {};
   const last = data.lastActivity || data.createdAt || 0;
   if (last && (Date.now() - last > ROOM_TTL_MS)){
     await remove(ref(db, "rooms/"+code));
-    return { exists:true, abandoned:true };
+    return { exists:true, abandoned:true, full:false };
   }
   const ps = validPlayers(data.players);
   const tokens = Object.keys(ps);
   if (tokens.length === 0){
     await remove(ref(db, "rooms/"+code));
-    return { exists:true, abandoned:true };
+    return { exists:true, abandoned:true, full:false };
   }
   const allOfflineStale = tokens.every(t => {
     const p = ps[t];
@@ -666,9 +685,10 @@ async function isRoomAbandoned(code){
   });
   if (allOfflineStale){
     await remove(ref(db, "rooms/"+code));
-    return { exists:true, abandoned:true };
+    return { exists:true, abandoned:true, full:false };
   }
-  return { exists:true, abandoned:false };
+  if (tokens.length >= 10) return { exists:true, abandoned:false, full:true };
+  return { exists:true, abandoned:false, full:false };
 }
 
 $("nickConfirm").onclick = async () => {
@@ -696,10 +716,10 @@ $("nickConfirm").onclick = async () => {
       createdAt: now
     });
   } else {
-    // roomCode 已於 joinBtn 時設定；再做一次安全檢查
     if (!roomCode) roomCode = $("codeInput").value.trim();
     const check = await isRoomAbandoned(roomCode);
     if (!check.exists || check.abandoned) return customAlert("房間不存在");
+    if (check.full){ $("fullRoomModal").classList.remove("hidden"); return; }
 
     let joinResult = "ok";
     await runTransaction(ref(db, "rooms/"+roomCode), (cur) => {
@@ -727,7 +747,7 @@ $("nickConfirm").onclick = async () => {
     });
 
     if (joinResult === "missing") return customAlert("房間不存在");
-    if (joinResult === "full") return customAlert("房間已滿（最多 10 人）");
+    if (joinResult === "full"){ $("fullRoomModal").classList.remove("hidden"); return; }
   }
   enterRoom();
 };
@@ -737,6 +757,7 @@ function enterRoom(){
   $("home").classList.add("hidden");
   $("room").classList.remove("hidden");
   $("roomCode").textContent = roomCode;
+  history.replaceState(null, "", "/?room=" + roomCode);
 
   roomRef = ref(db, "rooms/"+roomCode);
   playersRef = ref(db, "rooms/"+roomCode+"/players");
@@ -1164,8 +1185,28 @@ document.addEventListener("visibilitychange", async () => {
   }
 });
 
-const params = new URLSearchParams(location.search);
-if (params.get("room")) $("codeInput").value = params.get("room");
+/* 深層連結：?room=888 直接走加入流程 */
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const code = (params.get("room") || "").trim();
+  if (!code) return;
+  if (!/^\d{3}$/.test(code)) return customAlert("房間不存在");
+
+  const check = await isRoomAbandoned(code);
+  if (!check.exists || check.abandoned) return customAlert("房間不存在");
+  if (check.full){
+    $("fullRoomModal").classList.remove("hidden");
+    return;
+  }
+
+  pendingAction = "join";
+  roomCode = code;
+  $("codeInput").value = code;
+  $("nickTitle").textContent = "請輸入暱稱以加入房間";
+  $("nickInput").value = "";
+  updateNickCount();
+  $("nickModal").classList.remove("hidden");
+})();
 </script>
 </body>
 </html>
