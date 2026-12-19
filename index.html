@@ -416,12 +416,11 @@ let unsubMe = null, unsubRoom = null, unsubPlayers = null;
 let hasLeftRoom = false;
 
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
-const ROOM_TTL_MS = 1 * 60 * 60 * 1000; // 改為 1 小時
+const ROOM_TTL_MS = 1 * 60 * 60 * 1000;
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 const NICK_MAX = 10;
 
-/* ===== 音效 ===== */
 let audioCtx = null;
 function getAudioCtx(){
   if (!audioCtx){
@@ -631,10 +630,16 @@ $("createBtn").onclick = () => {
   updateNickCount();
   $("nickModal").classList.remove("hidden");
 };
-$("joinBtn").onclick = () => {
+$("joinBtn").onclick = async () => {
   const code = $("codeInput").value.trim();
   if (!/^\d{3}$/.test(code)) return customAlert("請輸入 3 位數字房間代碼");
+
+  // 先檢查房間是否存在（含 TTL / 空房 lazy cleanup），不存在就唔彈暱稱框
+  const check = await isRoomAbandoned(code);
+  if (!check.exists || check.abandoned) return customAlert("房間不存在");
+
   pendingAction = "join";
+  roomCode = code;
   $("nickInput").value = "";
   updateNickCount();
   $("nickModal").classList.remove("hidden");
@@ -691,7 +696,8 @@ $("nickConfirm").onclick = async () => {
       createdAt: now
     });
   } else {
-    roomCode = $("codeInput").value.trim();
+    // roomCode 已於 joinBtn 時設定；再做一次安全檢查
+    if (!roomCode) roomCode = $("codeInput").value.trim();
     const check = await isRoomAbandoned(roomCode);
     if (!check.exists || check.abandoned) return customAlert("房間不存在");
 
