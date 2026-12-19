@@ -368,78 +368,109 @@ let playersReady = false;
 let noHostTimer = null;
 let showNoHostBox = false;
 let applyHostBusy = false;
-let lastBuzzSignalTs = 0;
 
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 
-/* ===== 音效：Web Audio 合成，節目感加強版 ===== */
+/* ===== 音效：Web Audio 合成，低沉弘大 + 大聲 ===== */
 let audioCtx = null;
-let masterGain = null;
-let compressor = null;
-
 function getAudioCtx(){
   if (!audioCtx){
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC){
-      audioCtx = new AC();
-      compressor = audioCtx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-12, audioCtx.currentTime);
-      compressor.knee.setValueAtTime(20, audioCtx.currentTime);
-      compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
-      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
-      compressor.release.setValueAtTime(0.25, audioCtx.currentTime);
-
-      masterGain = audioCtx.createGain();
-      masterGain.gain.setValueAtTime(0.9, audioCtx.currentTime);
-
-      masterGain.connect(compressor).connect(audioCtx.destination);
-    }
+    if (AC) audioCtx = new AC();
   }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
   return audioCtx;
 }
 
-function playTone(freq, duration, type="square", gainValue=0.35, sweepTo=null, delay=0){
+// 搶答鍵：低沉弘大「咚—嗶」上升音，帶低八度和聲
+function playBuzzSound(){
   const ctx = getAudioCtx();
   if (!ctx) return;
-  if (ctx.state === "suspended") ctx.resume();
-  const now = ctx.currentTime + delay;
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.value = 0.9; // 大聲，party 用
+  master.connect(ctx.destination);
+
+  // 主音：由低頻快速上揚
   const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, now);
-  if (sweepTo) osc.frequency.exponentialRampToValueAtTime(sweepTo, now + duration);
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(130, now);
+  osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
 
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(gainValue, now + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-  osc.connect(gain).connect(masterGain);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.9, now + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+  osc.connect(g).connect(master);
   osc.start(now);
-  osc.stop(now + duration + 0.03);
+  osc.stop(now + 0.3);
+
+  // 低八度和聲：增加厚度
+  const bass = ctx.createOscillator();
+  bass.type = "sine";
+  bass.frequency.setValueAtTime(65, now);
+  bass.frequency.exponentialRampToValueAtTime(130, now + 0.16);
+  const bg = ctx.createGain();
+  bg.gain.setValueAtTime(0.0001, now);
+  bg.gain.exponentialRampToValueAtTime(0.8, now + 0.02);
+  bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+  bass.connect(bg).connect(master);
+  bass.start(now);
+  bass.stop(now + 0.34);
 }
 
-function playBuzzSound(){
-  // 搶答鍵：節目感「叮咚」雙音 + 短促上升
-  playTone(880, 0.07, "square", 0.40, 1320);
-  playTone(1320, 0.12, "square", 0.35, 1760, 0.06);
-  playTone(660, 0.05, "sawtooth", 0.18, 880, 0);
-}
-
+// 成功音：你提供的 C5→E5→G5→C6 上行和聲版，接同一 AudioContext 並加大音量
 function playSuccessSound(){
-  // 成功：三連上升 + 高音亮點
-  playTone(660, 0.10, "triangle", 0.42);
-  playTone(880, 0.10, "triangle", 0.42, null, 0.09);
-  playTone(1320, 0.20, "triangle", 0.45, 1760, 0.18);
-}
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
 
-/* 搶答不成功不播任何聲音 */
+  const notes = [
+    { freq: 523.25, start: 0.00, dur: 0.16 },
+    { freq: 659.25, start: 0.14, dur: 0.16 },
+    { freq: 783.99, start: 0.28, dur: 0.16 },
+    { freq: 1046.50, start: 0.42, dur: 0.45 }
+  ];
 
-function vibrateOnce(pattern){
-  if (navigator.vibrate){
-    try { navigator.vibrate(pattern); } catch(e){}
-  }
+  const master = ctx.createGain();
+  master.gain.value = 0.9;
+  master.connect(ctx.destination);
+
+  notes.forEach((n) => {
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.5;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 4;
+    lfo.connect(lfoGain).connect(osc.frequency);
+    lfo.start(now + n.start);
+    lfo.stop(now + n.start + n.dur + 0.05);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now + n.start);
+    g.gain.exponentialRampToValueAtTime(0.9, now + n.start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+
+    osc.connect(g).connect(master);
+    osc.start(now + n.start);
+    osc.stop(now + n.start + n.dur + 0.02);
+
+    const harm = ctx.createOscillator();
+    harm.type = "sine";
+    harm.frequency.setValueAtTime(n.freq / 2, now + n.start);
+    const hg = ctx.createGain();
+    hg.gain.setValueAtTime(0.0001, now + n.start);
+    hg.gain.exponentialRampToValueAtTime(0.35, now + n.start + 0.02);
+    hg.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+    harm.connect(hg).connect(master);
+    harm.start(now + n.start);
+    harm.stop(now + n.start + n.dur + 0.02);
+  });
 }
 
 function genToken(){ return "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
@@ -520,7 +551,7 @@ $("nickConfirm").onclick = async () => {
     roomCode = code;
     await set(ref(db, "rooms/"+roomCode), {
       state:"LOBBY", hostToken:myToken, hostOffline:false, winner:null,
-      reaction:{emoji:"", ts:0}, buzzSignal:{ts:0},
+      reaction:{emoji:"", ts:0},
       players: { [myToken]: { nick: myNick, online: true, joinedAt: now } },
       createdAt: now
     });
@@ -540,7 +571,6 @@ $("nickConfirm").onclick = async () => {
         cur.hostOffline = false;
         cur.winner = null;
         cur.reaction = { emoji:"", ts:0 };
-        cur.buzzSignal = { ts:0 };
         cur.players = { [myToken]: { nick: myNick, online: true, joinedAt: now } };
         cur.createdAt = now;
         joinResult = "reset";
@@ -621,16 +651,6 @@ function enterRoom(){
         window._lastReactionTs = data.reaction.ts;
         if (data.reaction.ts !== lastReactionTsLocal){
           spawnBgReaction(data.reaction.emoji);
-        }
-      }
-    }
-
-    // 主持人開始搶答 → 震動所有玩家
-    if (data.buzzSignal && data.buzzSignal.ts){
-      if (data.buzzSignal.ts !== lastBuzzSignalTs){
-        lastBuzzSignalTs = data.buzzSignal.ts;
-        if (data.state === "ARMED"){
-          vibrateOnce([80, 40, 80]);
         }
       }
     }
@@ -859,6 +879,7 @@ function render(){
         }
       } else {
         b.dataset.state = "locked"; b.textContent = "已被搶答";
+        // 搶答不成功的人不需要有聲
       }
       $("statusText").textContent = `本題由 ${winner} 搶答成功`;
     }
@@ -866,11 +887,7 @@ function render(){
   lastBuzzerState = $("buzzer").dataset.state;
 }
 
-$("startBuzzBtn").onclick = () => update(roomRef, {
-  state:"ARMED",
-  winner:null,
-  buzzSignal:{ ts: Date.now() }
-});
+$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
 $("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
 
 $("leaveBtn").onclick = async () => {
@@ -903,7 +920,7 @@ $("leaveBtn").onclick = async () => {
 $("buzzer").onclick = async () => {
   if (currentState !== "ARMED") return;
   if (myToken === hostToken) return;
-  playBuzzSound();
+  playBuzzSound(); // 按下立即播低沉弘大搶答聲
   await runTransaction(roomRef, (cur) => {
     if (!cur) return cur;
     if (cur.state !== "ARMED") return;
