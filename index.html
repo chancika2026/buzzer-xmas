@@ -357,7 +357,6 @@ input.input-error{border-color:#FF6B6B;box-shadow:0 0 0 2px rgba(255,107,107,.35
   </div>
 </div>
 
-<!-- 自訂提示彈窗（取代 alert） -->
 <div class="modal-back hidden" id="alertModal">
   <div class="modal">
     <h3 id="alertText">提示</h3>
@@ -365,7 +364,6 @@ input.input-error{border-color:#FF6B6B;box-shadow:0 0 0 2px rgba(255,107,107,.35
   </div>
 </div>
 
-<!-- 自訂確認彈窗 -->
 <div class="modal-back hidden" id="confirmModal">
   <div class="modal">
     <h3 id="confirmText">確定？</h3>
@@ -418,6 +416,7 @@ let unsubMe = null, unsubRoom = null, unsubPlayers = null;
 let hasLeftRoom = false;
 
 const OFFLINE_REMOVE_MS = 3 * 60 * 1000;
+const ROOM_TTL_MS = 1 * 60 * 60 * 1000; // 改為 1 小時
 const NO_HOST_DELAY_MS = 4000;
 const HEARTBEAT_MS = 30 * 1000;
 const NICK_MAX = 10;
@@ -519,14 +518,12 @@ function showToast(text){
   t._timer = setTimeout(()=>t.classList.remove("show"), 1600);
 }
 
-/* 自訂提示彈窗（取代 alert） */
 function customAlert(message){
   $("alertText").textContent = message;
   $("alertModal").classList.remove("hidden");
 }
 $("alertOk").onclick = () => $("alertModal").classList.add("hidden");
 
-/* 自訂確認彈窗（取代 confirm） */
 let confirmResolver = null;
 function customConfirm(message){
   return new Promise((resolve) => {
@@ -643,6 +640,32 @@ $("joinBtn").onclick = () => {
   $("nickModal").classList.remove("hidden");
 };
 
+async function isRoomAbandoned(code){
+  const snap = await get(ref(db, "rooms/"+code));
+  if (!snap.exists()) return { exists:false, abandoned:false };
+  const data = snap.val() || {};
+  const last = data.lastActivity || data.createdAt || 0;
+  if (last && (Date.now() - last > ROOM_TTL_MS)){
+    await remove(ref(db, "rooms/"+code));
+    return { exists:true, abandoned:true };
+  }
+  const ps = validPlayers(data.players);
+  const tokens = Object.keys(ps);
+  if (tokens.length === 0){
+    await remove(ref(db, "rooms/"+code));
+    return { exists:true, abandoned:true };
+  }
+  const allOfflineStale = tokens.every(t => {
+    const p = ps[t];
+    return p.online === false && p.offlineAt && (Date.now() - p.offlineAt > OFFLINE_REMOVE_MS);
+  });
+  if (allOfflineStale){
+    await remove(ref(db, "rooms/"+code));
+    return { exists:true, abandoned:true };
+  }
+  return { exists:true, abandoned:false };
+}
+
 $("nickConfirm").onclick = async () => {
   myNick = $("nickInput").value.trim();
   const len = [...myNick].length;
@@ -663,13 +686,14 @@ $("nickConfirm").onclick = async () => {
     await set(ref(db, "rooms/"+roomCode), {
       state:"LOBBY", hostToken:myToken, hostOffline:false, winner:null,
       reaction:{emoji:"", ts:0},
+      lastActivity: now,
       players: { [myToken]: { nick: myNick, online: true, joinedAt: now } },
       createdAt: now
     });
   } else {
     roomCode = $("codeInput").value.trim();
-    const snap = await get(ref(db, "rooms/"+roomCode));
-    if (!snap.exists()) return customAlert("房間不存在");
+    const check = await isRoomAbandoned(roomCode);
+    if (!check.exists || check.abandoned) return customAlert("房間不存在");
 
     let joinResult = "ok";
     await runTransaction(ref(db, "rooms/"+roomCode), (cur) => {
@@ -682,6 +706,7 @@ $("nickConfirm").onclick = async () => {
         cur.hostOffline = false;
         cur.winner = null;
         cur.reaction = { emoji:"", ts:0 };
+        cur.lastActivity = now;
         cur.players = { [myToken]: { nick: myNick, online: true, joinedAt: now } };
         cur.createdAt = now;
         joinResult = "reset";
@@ -690,6 +715,7 @@ $("nickConfirm").onclick = async () => {
       if (count >= 10){ joinResult = "full"; return; }
       cur.players = cur.players || {};
       cur.players[myToken] = { nick: myNick, online: true, joinedAt: now };
+      cur.lastActivity = now;
       joinResult = "ok";
       return cur;
     });
@@ -747,6 +773,13 @@ function enterRoom(){
     hostOffline = data.hostOffline === true;
     winner = data.winner || null;
 
+    const last = data.lastActivity || data.createdAt || 0;
+    if (last && (Date.now() - last > ROOM_TTL_MS)){
+      remove(roomRef);
+      if (!hasLeftRoom) forceLeaveRoom("房間已關閉");
+      return;
+    }
+
     if (hostToken === myToken && hostOffline){
       update(roomRef, { hostOffline: false });
       hostOffline = false;
@@ -801,6 +834,7 @@ function startHeartbeat(){
         lastSeen: serverTimestamp(),
         offlineAt: null
       });
+      await update(roomRef, { lastActivity: serverTimestamp() });
     } catch(e){}
   }, HEARTBEAT_MS);
 }
@@ -817,6 +851,14 @@ function startCleanupLoop(){
           await update(roomRef, { hostOffline: true });
         }
         await remove(ref(db, "rooms/"+roomCode+"/players/"+token));
+      }
+    }
+    const rSnap = await get(roomRef);
+    const rData = rSnap.val();
+    if (rData){
+      const last = rData.lastActivity || rData.createdAt || 0;
+      if (last && (Date.now() - last > ROOM_TTL_MS)){
+        await remove(roomRef);
       }
     }
   }, 15000);
@@ -911,7 +953,10 @@ $("makeHostBtn").onclick = async () => {
   try {
     await runTransaction(roomRef, (cur) => {
       if (!cur) return cur;
-      return { ...cur, hostToken: selectedPlayerToken, hostOffline: false };
+      cur.hostToken = selectedPlayerToken;
+      cur.hostOffline = false;
+      cur.lastActivity = Date.now();
+      return cur;
     });
     $("playerModal").classList.add("hidden");
   } catch(e){
@@ -924,6 +969,7 @@ $("kickBtn").onclick = async () => {
   if (!selectedPlayerToken) return;
   await set(ref(db, "rooms/"+roomCode+"/kickedByHost/"+selectedPlayerToken), true);
   await remove(ref(db, "rooms/"+roomCode+"/players/"+selectedPlayerToken));
+  await update(roomRef, { lastActivity: Date.now() });
   $("playerModal").classList.add("hidden");
 };
 
@@ -943,6 +989,7 @@ $("becomeHostBtn").onclick = async () => {
       if (!hostClearlyOffline) return;
       cur.hostToken = myToken;
       cur.hostOffline = false;
+      cur.lastActivity = Date.now();
       success = true;
       return cur;
     });
@@ -1011,8 +1058,8 @@ function render(){
   lastBuzzerState = $("buzzer").dataset.state;
 }
 
-$("startBuzzBtn").onclick = () => update(roomRef, { state:"ARMED", winner:null });
-$("resetBtn").onclick = () => update(roomRef, { state:"WAITING", winner:null });
+$("startBuzzBtn").onclick = () => { update(roomRef, { state:"ARMED", winner:null, lastActivity: Date.now() }); };
+$("resetBtn").onclick = () => { update(roomRef, { state:"WAITING", winner:null, lastActivity: Date.now() }); };
 
 $("leaveBtn").onclick = async () => {
   const ok = await customConfirm("確定離開房間？");
@@ -1030,7 +1077,10 @@ $("leaveBtn").onclick = async () => {
       await runTransaction(roomRef, (cur) => {
         if (!cur) return cur;
         if (cur.hostToken !== myToken) return;
-        return { ...cur, hostToken: newHost, hostOffline: false };
+        cur.hostToken = newHost;
+        cur.hostOffline = false;
+        cur.lastActivity = Date.now();
+        return cur;
       });
     }
     await remove(ref(db, "rooms/"+roomCode+"/players/"+myToken));
@@ -1065,6 +1115,7 @@ $("buzzer").onclick = async () => {
     if (cur.state !== "ARMED") return;
     cur.state = "LOCKED";
     cur.winner = myNick;
+    cur.lastActivity = Date.now();
     return cur;
   });
 };
@@ -1077,7 +1128,7 @@ $("reactionRow").querySelectorAll(".reaction-btn").forEach(btn => {
     lastReactionTsLocal = ts;
     window._lastReactionTs = ts;
     spawnBgReaction(emoji);
-    update(roomRef, { reaction: { emoji, ts } });
+    update(roomRef, { reaction: { emoji, ts }, lastActivity: Date.now() });
   };
 });
 
